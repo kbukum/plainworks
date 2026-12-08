@@ -201,6 +201,10 @@ function MultipleCombobox({
       multiple
       value={selected}
       onValueChange={(next, details) => {
+        if (details.reason === "escape-key") {
+          details.cancel()
+          return
+        }
         // Close after a pick, so on a phone the list never stays over the controls below it.
         if (next.length > current.length) close(details.event)
         change(next.map((o) => o.value))
@@ -236,8 +240,8 @@ function MultipleCombobox({
  * A labelled editable combobox (WAI-ARIA APG pattern): typing filters the options, the arrow keys
  * move through them, Enter picks, and Escape closes. Options can be grouped and carry a
  * description, trailing detail and search keywords. A disabled option stays visible with its
- * reason. With `multiple`, picks show as chips with a remove button, and Backspace in an empty
- * input removes the last one. The value submits under `name`.
+ * reason. With `multiple`, picks show as chips with a remove button. Escape leaves picks intact,
+ * and Backspace in an empty input removes the last one. The value submits under `name`.
  */
 export function ComboboxField(props: ComboboxFieldProps): ReactElement {
   const {

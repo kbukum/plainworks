@@ -207,6 +207,32 @@ describe("ComboboxField", () => {
     expect(screen.queryByRole("listbox")).toBeNull()
   })
 
+  it("closes the list on Escape without clearing picks, even when pressed again", async () => {
+    const user = userEvent.setup()
+    const onValueChange = vi.fn()
+    render(
+      <ComboboxField
+        name="models"
+        label="Models"
+        multiple
+        options={groups}
+        defaultValue={["llama", "qwen"]}
+        onValueChange={onValueChange}
+      />,
+    )
+    await user.tab()
+    const input = screen.getByRole("combobox", { name: "Models" })
+    expect(document.activeElement).toBe(input)
+    await user.keyboard("{ArrowDown}")
+    await screen.findByRole("listbox")
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(screen.queryByRole("listbox")).toBeNull())
+    await user.keyboard("{Escape}")
+    expect(onValueChange).not.toHaveBeenCalled()
+    expect(screen.getByRole("button", { name: "Remove llama3.2" })).toBeDefined()
+    expect(screen.getByRole("button", { name: "Remove qwen2.5" })).toBeDefined()
+  })
+
   it("removes the last chip with Backspace in an empty input", async () => {
     const user = userEvent.setup()
     const onValueChange = vi.fn()

@@ -1,3 +1,4 @@
+import { waitForHydration } from "@plainworks/testkit/playwright"
 import { expect, type Page } from "@playwright/test"
 
 /**
@@ -6,6 +7,10 @@ import { expect, type Page } from "@playwright/test"
  */
 export async function signIn(page: Page): Promise<void> {
   await page.goto("/")
+  // The button signs in from a click handler, so a click before hydration is silently lost.
+  expect(await waitForHydration(page, 30_000), "the page hydrated").toBe(true)
   await page.getByRole("button", { name: "Sign in" }).click()
+  // The redirect chain compiles routes on a cold dev server, which can outlast an expect timeout.
+  await page.waitForURL("**/tasks")
   await expect(page.getByRole("heading", { level: 1, name: "Tasks" })).toBeVisible()
 }

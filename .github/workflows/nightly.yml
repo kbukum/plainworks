@@ -1,7 +1,8 @@
 name: Nightly
 
-# The wide browser matrices. Each PR runs every behavior once (the `browser e2e` job in CI); this
-# run widens the checks that only differ by theme to every color scheme, density, and mode.
+# The checks too slow or too volatile to gate a PR. Each PR runs every behavior once (the
+# `browser e2e` job in CI); this run widens the checks that only differ by theme to every color
+# scheme, density, and mode, and scaffolds a starter on the latest published dependencies.
 on:
   schedule:
     - cron: "0 3 * * *"
@@ -15,6 +16,24 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The PR smoke pins third-party versions to the workspace's; this run resolves them as a user's
+  # first install does, so an upstream release that breaks the starter shows up within a day.
+  create-smoke-latest:
+    name: create-plainworks smoke (latest dependencies)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+        with:
+          node-version: "24"
+
+      - name: Scaffold a generated app on the latest versions and run its own gates
+        run: bun run --filter create-plainworks smoke --latest
+
   themes:
     name: showcase themes matrix
     runs-on: ubuntu-latest

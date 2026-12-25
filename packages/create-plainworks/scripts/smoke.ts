@@ -7,6 +7,10 @@
 // `create-smoke` job runs this; it also runs locally. Chromium is installed through the generated
 // app's Playwright. Project output stays in ignored package-local build output; no source or index
 // is mutated.
+//
+// Third-party versions are pinned to the ones the workspace gated, so a failure means this change
+// broke the starter, not that an upstream released since. `--latest` resolves them the way a user's
+// first install does; the nightly run uses it to catch upstream drift.
 
 import { execFileSync } from "node:child_process"
 import { randomBytes } from "node:crypto"
@@ -21,6 +25,7 @@ import {
 } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
+import { EXAMPLE_SOURCE_APPS } from "../src/eject/config"
 
 const scriptDir = dirname(fileURLToPath(import.meta.url))
 const packageDir = resolve(scriptDir, "..")
@@ -56,11 +61,40 @@ interface PackageEntry {
   readonly dir: string
 }
 
-/** Parse a manifest just far enough to read its name and private flag. */
-function readManifest(path: string): { readonly name?: unknown; readonly private?: unknown } {
+/** The manifest fields the smoke reads. */
+interface Manifest {
+  readonly name?: unknown
+  readonly private?: unknown
+  readonly version?: unknown
+  readonly dependencies?: Readonly<Record<string, string>>
+  readonly devDependencies?: Readonly<Record<string, string>>
+  readonly peerDependencies?: Readonly<Record<string, string>>
+}
+
+function readManifest(path: string): Manifest {
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"))
   if (typeof parsed !== "object" || parsed === null) throw new Error(`${path} is not a JSON object`)
   return parsed
+}
+
+/**
+ * The third-party versions installed for each dependency `owner` declares in `sections`, read from
+ * its `node_modules`. An optional peer the workspace does not install is left to resolve.
+ */
+function testedVersions(
+  owner: string,
+  sections: readonly ("dependencies" | "devDependencies" | "peerDependencies")[],
+): Record<string, string> {
+  const manifest = readManifest(join(owner, "package.json"))
+  const versions: Record<string, string> = {}
+  for (const name of sections.flatMap((section) => Object.keys(manifest[section] ?? {}))) {
+    const installed = join(owner, "node_modules", name, "package.json")
+    if (name.startsWith("@plainworks/") || !existsSync(installed)) continue
+    const { version } = readManifest(installed)
+    if (typeof version !== "string") throw new Error(`${installed} has no version`)
+    versions[name] = version
+  }
+  return versions
 }
 
 function publishablePackages(): PackageEntry[] {
@@ -204,6 +238,13 @@ try {
   run("bunx", ["turbo", "run", "build", ...buildFilters], repoRoot)
 
   const overrides: Record<string, string> = {}
+  if (!process.argv.includes("--latest")) {
+    for (const pkg of packages) {
+      Object.assign(overrides, testedVersions(pkg.dir, ["dependencies", "peerDependencies"]))
+    }
+    const sourceApp = join(repoRoot, "apps", EXAMPLE_SOURCE_APPS.next)
+    Object.assign(overrides, testedVersions(sourceApp, ["dependencies", "devDependencies"]))
+  }
   for (const pkg of packages) overrides[pkg.name] = `file:${pack(pkg.dir, packs)}`
 
   // Pack the initializer itself into a tarball to prove its packaging includes examples/ and

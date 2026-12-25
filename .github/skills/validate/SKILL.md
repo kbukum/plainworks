@@ -30,7 +30,7 @@ Prose-only edits need documentation checks only: links, anchors, real commands, 
 | `packages/elements` | `bun run check-registry` and `turbo run test --filter=@plainworks/elements` |
 | `packages/theme` | `turbo run test --filter=@plainworks/elements` (theme-variables contract) |
 | `turbo/generators/**` | [Generator smoke](#generator-smoke) |
-| `apps/next-host`, the eject, or a starter dependency | `cd packages/create-plainworks && bun run smoke` |
+| `apps/next-host`, the eject, or a starter dependency | `cd packages/create-plainworks && bun run smoke` (tested versions, as CI runs it; `--latest` resolves them as a user's install does, as the nightly run does) |
 | An integration or package boundary | [Clean consumers](#clean-consumers) |
 | Something an app user can see | [App proof](#app-proof) |
 

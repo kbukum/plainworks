@@ -11,7 +11,15 @@ export const NEXT_HOST_SERVER: BrowserGateHost = {
   basePort: Number(process.env.E2E_BASE_PORT ?? 5299),
   readyPath: "/",
   startTimeoutMs: 180_000,
-  warmPaths: ["/tasks", "/account", "/auth/interrupted"],
+  // Compile the sign-in chain and the API before the first test, not inside it.
+  warmPaths: [
+    "/tasks",
+    "/account",
+    "/auth/interrupted",
+    "/login",
+    "/auth/callback",
+    "/api/tasks?limit=1",
+  ],
   env: ({ port, origin }) => ({
     APP_ORIGIN: origin,
     NEXT_TELEMETRY_DISABLED: "1",

@@ -4,6 +4,7 @@ import {
   focusWithKeyboard,
   pressWithKeyboard,
 } from "@plainworks/testkit/playwright"
+import { expect } from "@playwright/test"
 import { hostRoute, openRoute } from "../support/host"
 
 // The Next host registers the HTTP and channel sources, so its inspector covers the channel panel
@@ -18,10 +19,15 @@ const inspectorTab = (tab: (typeof INSPECTOR_TABS)[number]): FlowCheckpoint => (
       .getByRole("region", { name: "Plainworks devtools" })
       .getByRole("button", { name: "Inspect" })
       .click({ signal })
-    await page
-      .getByRole("region", { name: "Plainworks inspector" })
-      .getByRole("tab", { name: tab, exact: true })
-      .click({ signal })
+    const inspector = page.getByRole("region", { name: "Plainworks inspector" })
+    const select = (name: string) =>
+      inspector.getByRole("tab", { name, exact: true }).click({ signal })
+    // The live stream keeps emitting. Once its first event has laid out every live field, pausing
+    // the timeline holds the inspector still under the layout-shift check.
+    await select("Timeline")
+    await expect(inspector.getByText("channel.event").first()).toBeVisible()
+    await inspector.getByRole("button", { name: "Pause", exact: true }).click({ signal })
+    await select(tab)
   },
   ready: (page) =>
     page

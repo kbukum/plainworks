@@ -27,13 +27,49 @@ const fields: readonly FilterFieldDef[] = [
 ]
 
 describe("FilterBar", () => {
-  it("adds a default filter for the first field", async () => {
+  it("adds an incomplete row without applying it until it has a value", async () => {
+    const user = userEvent.setup()
+    const onChange = vi.fn()
+
+    function Host(): ReactElement {
+      const [value, setValue] = useState<readonly ListFilter[]>([])
+      return (
+        <FilterBar
+          fields={fields}
+          value={value}
+          onChange={(next) => {
+            onChange(next)
+            setValue(next)
+          }}
+        />
+      )
+    }
+    render(<Host />)
+
+    await user.click(screen.getByRole("button", { name: "Add filter" }))
+    expect(screen.getByRole("group", { name: "Filter 1" })).toBeDefined()
+    expect(onChange).not.toHaveBeenCalled()
+    expect(screen.getByRole("status").textContent).toBe("No filters applied")
+
+    await user.type(screen.getByRole("textbox", { name: "Value" }), "ada")
+    expect(onChange).toHaveBeenLastCalledWith([{ field: "name", op: "eq", value: "ada" }])
+    expect(screen.getByRole("status").textContent).toBe("1 filter applied")
+
+    await user.clear(screen.getByRole("textbox", { name: "Value" }))
+    expect(onChange).toHaveBeenLastCalledWith([])
+    expect(screen.getByRole("group", { name: "Filter 1" })).toBeDefined()
+    expect(screen.getByRole("status").textContent).toBe("No filters applied")
+  })
+
+  it("applies a draft as soon as a presence check completes it", async () => {
     const user = userEvent.setup()
     const onChange = vi.fn()
     render(<FilterBar fields={fields} value={[]} onChange={onChange} />)
 
     await user.click(screen.getByRole("button", { name: "Add filter" }))
-    expect(onChange).toHaveBeenCalledWith([{ field: "name", op: "eq", value: "" }])
+    await user.selectOptions(screen.getByRole("combobox", { name: "Operator" }), "null")
+
+    expect(onChange).toHaveBeenCalledExactlyOnceWith([{ field: "name", op: "null" }])
   })
 
   it("edits a scalar value into the emitted std/list filter", async () => {
@@ -85,8 +121,15 @@ describe("FilterBar", () => {
 
     await user.selectOptions(screen.getByRole("combobox", { name: "Field" }), "price")
     // `like` is not a numeric operator, so the row falls back to the field's first operator, and
-    // the text value "x" is dropped because the number editor could never show it.
-    expect(onChange).toHaveBeenCalledWith([{ field: "price", op: "eq", value: "" }])
+    // the text value "x" is dropped because the number editor could never show it. The row is now
+    // incomplete, so it stays as a draft and no longer filters.
+    expect(onChange).toHaveBeenCalledWith([])
+    expect((screen.getByRole("combobox", { name: "Field" }) as HTMLSelectElement).value).toBe(
+      "price",
+    )
+    expect((screen.getByRole("combobox", { name: "Operator" }) as HTMLSelectElement).value).toBe(
+      "eq",
+    )
   })
 
   it("marks a numeric filter invalid when its value is not a number", async () => {
@@ -288,7 +331,6 @@ describe("FilterBar applied state and keyboard flow", () => {
     await user.click(screen.getByRole("button", { name: "Add filter" }))
     const row = screen.getByRole("group", { name: "Filter 1" })
     expect(within(row).getByRole("combobox", { name: "Field" })).toBe(document.activeElement)
-    expect(screen.getByRole("status").textContent).toBe("1 filter applied")
   })
 
   it("keeps focus in the list when a row is removed", async () => {
@@ -314,7 +356,7 @@ describe("FilterBar applied state and keyboard flow", () => {
     expect(screen.getByRole("button", { name: "Add filter" })).toBe(document.activeElement)
   })
 
-  it("moves focus once a parent commits the change later, not before", async () => {
+  it("moves focus once a parent commits a removal later, not before", async () => {
     const user = userEvent.setup()
     let commit = (): void => undefined
     function DeferredFilterBar(): ReactElement {
@@ -334,24 +376,22 @@ describe("FilterBar applied state and keyboard flow", () => {
     }
     render(<DeferredFilterBar />)
 
-    await user.click(screen.getByRole("button", { name: "Add filter" }))
-    expect(screen.queryByRole("group", { name: "Filter 3" })).toBeNull()
-    act(() => commit())
-    const added = screen.getByRole("group", { name: "Filter 3" })
-    expect(within(added).getByRole("combobox", { name: "Field" })).toBe(document.activeElement)
-
     await user.click(screen.getByRole("button", { name: "Remove filter 1" }))
-    expect(screen.getByRole("group", { name: "Filter 3" })).toBeDefined()
+    const before = screen.getByRole("group", { name: "Filter 1" })
+    expect(within(before).getByRole("combobox", { name: "Field" })).toHaveProperty("value", "name")
     act(() => commit())
     const next = screen.getByRole("group", { name: "Filter 1" })
     expect(within(next).getByRole("combobox", { name: "Field" })).toBe(document.activeElement)
     expect(within(next).getByRole("combobox", { name: "Field" })).toHaveProperty("value", "price")
+    expect(screen.queryByRole("group", { name: "Filter 2" })).toBeNull()
   })
 
   it("cancels a pending focus request when a parent supplies a different filter set", async () => {
     const user = userEvent.setup()
     function RejectingFilterBar(): ReactElement {
-      const [value, setValue] = useState<readonly ListFilter[]>([])
+      const [value, setValue] = useState<readonly ListFilter[]>([
+        { field: "name", op: "eq", value: "a" },
+      ])
       return (
         <>
           <button type="button" onClick={() => setValue([{ field: "price", op: "gt", value: 5 }])}>
@@ -363,12 +403,12 @@ describe("FilterBar applied state and keyboard flow", () => {
     }
     render(<RejectingFilterBar />)
 
-    await user.click(screen.getByRole("button", { name: "Add filter" }))
+    await user.click(screen.getByRole("button", { name: "Remove filter 1" }))
     const loadButton = screen.getByRole("button", { name: "Load saved filters" })
     await user.click(loadButton)
 
     expect(loadButton).toBe(document.activeElement)
-    expect(screen.getByRole("combobox", { name: "Field" })).not.toBe(document.activeElement)
+    expect(screen.getByRole("combobox", { name: "Field" })).toHaveProperty("value", "price")
   })
 
   it("keeps stale saved filters removable when no fields are available", async () => {

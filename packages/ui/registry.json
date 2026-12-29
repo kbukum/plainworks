@@ -431,6 +431,10 @@
           "type": "registry:ui"
         },
         {
+          "path": "src/client/data/filter-rows.ts",
+          "type": "registry:ui"
+        },
+        {
           "path": "src/client/data/inspector-layout.tsx",
           "type": "registry:ui"
         },

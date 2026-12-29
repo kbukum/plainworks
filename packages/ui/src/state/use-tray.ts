@@ -1,4 +1,9 @@
-import type { StateSource } from "@plainworks/std/seam"
+import { AbortError } from "@plainworks/std/resilience"
+import {
+  createSourceReconciler,
+  type StateReconciler,
+  type StateSource,
+} from "@plainworks/std/seam"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 /** Options for {@link useTray}. */
@@ -47,12 +52,35 @@ interface TrayState<T> {
   readonly error: unknown
 }
 
-// One write at a time per source, newest last: a change made while a write is out waits and
-// replaces any change still waiting, so a slow older write never lands after a newer one.
-interface Writer<T> {
-  readonly source: StateSource<readonly T[]>
-  writing: boolean
-  queued: readonly T[] | undefined
+type Update<T> = (from: StateSource<readonly T[]> | undefined, patch: Partial<TrayState<T>>) => void
+
+// The reconciler orders reads and writes; this also reports when a read has answered, for `ready`.
+function reconcile<T>(
+  source: StateSource<readonly T[]>,
+  update: Update<T>,
+): StateReconciler<readonly T[]> {
+  return createSourceReconciler<readonly T[]>({
+    source: {
+      capabilities: source.capabilities,
+      get: (signal) =>
+        source.get(signal).then(
+          (value) => {
+            if (!signal?.aborted) update(source, { ready: true, error: undefined })
+            return value
+          },
+          (cause: unknown) => {
+            if (!signal?.aborted) update(source, { ready: true })
+            throw cause
+          },
+        ),
+      set: (value, signal) => source.set(value, signal),
+      remove: (signal) => source.remove(signal),
+      subscribe: (listener) => source.subscribe(listener),
+    },
+    adopt: (items) => update(source, { items, touched: true }),
+    reset: () => update(source, { items: [], touched: false }),
+    report: (error) => update(source, { error }),
+  })
 }
 
 function fresh<T>(source: StateSource<readonly T[]> | undefined): TrayState<T> {
@@ -63,7 +91,8 @@ function fresh<T>(source: StateSource<readonly T[]> | undefined): TrayState<T> {
  * Keeps a small ordered set of picked items, optionally in a {@link StateSource} so it survives a
  * reload and follows changes made elsewhere. Order is pick order, so removing an item moves the
  * later ones up a slot. A pick made before the stored tray is read wins over the stored one. A new
- * source starts an empty, unread tray; writes still out to the old source finish there.
+ * source starts an empty, unread tray. Reads and writes are ordered by `std`'s source reconciler,
+ * so a late older read never replaces a newer one; leaving the source cancels its pending work.
  */
 export function useTray<T>({ getKey, limit = 8, source }: UseTrayOptions<T>): Tray<T> {
   if (!Number.isInteger(limit) || limit < 1) throw new RangeError(`Invalid tray limit ${limit}`)
@@ -79,79 +108,45 @@ export function useTray<T>({ getKey, limit = 8, source }: UseTrayOptions<T>): Tr
       setStored((s) => (s.source === from ? { ...s, ...patch } : s)),
     [],
   )
-  // Bumped by every local change, so a read that started earlier never overwrites it.
-  const revision = useRef(0)
   const latest = useRef(state)
   latest.current = state
   const keyOf = useRef(getKey)
   keyOf.current = getKey
-  const writer = useRef<Writer<T> | undefined>(undefined)
-  const writing = useCallback(
-    (from: StateSource<readonly T[]>): boolean =>
-      writer.current?.source === from && writer.current.writing,
-    [],
+  // One reconciler per source, built on first use so a pick before mount already goes through it.
+  const owned = useRef<{
+    readonly source: StateSource<readonly T[]>
+    readonly reconciler: StateReconciler<readonly T[]>
+  }>(undefined)
+  const reconcilerFor = useCallback(
+    (from: StateSource<readonly T[]>) => {
+      if (owned.current?.source !== from)
+        owned.current = { source: from, reconciler: reconcile(from, update) }
+      return owned.current.reconciler
+    },
+    [update],
   )
 
   useEffect(() => {
     if (source === undefined) return
-    let live = true
-    const read = (): void => {
-      const started = revision.current
-      const duringWrite = writing(source)
-      source.get().then(
-        (value) => {
-          if (!live) return
-          // A read that overlaps this tray's own writes may see a value it has since replaced.
-          if (revision.current !== started || duringWrite || writing(source))
-            update(source, { ready: true, error: undefined })
-          else
-            update(source, {
-              items: value ?? [],
-              touched: value !== undefined,
-              ready: true,
-              error: undefined,
-            })
-        },
-        (cause: unknown) => {
-          if (live) update(source, { ready: true, error: cause })
-        },
-      )
-    }
-    read()
-    const subscription = source.subscribe(read)
-    return () => {
-      live = false
-      subscription.unsubscribe()
-    }
-  }, [source, update, writing])
+    return reconcilerFor(source).start()
+  }, [source, reconcilerFor])
 
   const commit = useCallback(
     (next: readonly T[]) => {
-      revision.current += 1
       latest.current = { ...latest.current, items: next, touched: true }
       update(source, { items: next, touched: true })
       if (source === undefined) return
-      if (writer.current?.source !== source)
-        writer.current = { source, writing: false, queued: undefined }
-      const own = writer.current
-      own.queued = next
-      if (own.writing) return
-      own.writing = true
-      const flush = async (): Promise<void> => {
-        for (let items = own.queued; items !== undefined; items = own.queued) {
-          own.queued = undefined
-          try {
-            await own.source.set(items)
-            update(own.source, { error: undefined })
-          } catch (cause) {
-            update(own.source, { error: cause })
-          }
-        }
-        own.writing = false
-      }
-      void flush()
+      reconcilerFor(source)
+        .set(next)
+        .then(
+          () => update(source, { error: undefined }),
+          (cause: unknown) => {
+            // A newer write or teardown replaced this one, which is not a failure.
+            if (!(cause instanceof AbortError)) update(source, { error: cause })
+          },
+        )
     },
-    [source, update],
+    [source, update, reconcilerFor],
   )
 
   const dedupe = useCallback(

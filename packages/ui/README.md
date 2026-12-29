@@ -173,7 +173,7 @@ import { ComboboxField } from "@plainworks/ui/forms/combobox-field"
 />
 ```
 
-`Pagination` and `FilterBar` are controlled: they emit the same `std/list` request shape your query already holds, so paging and filtering key the cache and hit the backend with one contract. `FilterBar` stacks its controls when narrow, announces how many filters apply, offers **Clear all**, and keeps keyboard focus in place as rows come and go.
+`Pagination` and `FilterBar` are controlled: they emit the same `std/list` request shape your query already holds, so paging and filtering key the cache and hit the backend with one contract. `FilterBar` stacks its controls when narrow, announces how many filters apply, offers **Clear all**, and keeps keyboard focus in place as rows come and go. A new row, or one whose value was cleared, stays a draft and filters nothing until it has a value.
 
 ```tsx
 import { FilterBar } from "@plainworks/ui/data/filter-bar"
@@ -221,7 +221,7 @@ import { ComparisonGrid } from "@plainworks/ui/data/comparison-grid"
 />
 ```
 
-`InspectorLayout` opens one item of a list in a side pane. On a narrow screen the pane replaces the list until closed. The open item is controlled, so you can keep it in the URL. Opening focuses the pane heading; closing returns focus to the row control marked `data-inspector-item`. Inside the pane, the left and right arrow keys step through `items` and Escape closes.
+`InspectorLayout` opens one item of a list in a side pane. On a narrow screen the pane replaces the list until closed. The open item is controlled, so you can keep it in the URL. Opening focuses the pane heading; closing returns focus to the row control marked `data-inspector-item`. Inside the pane, the left and right arrow keys step through `items` and Escape closes; a text field or a sideways-scrolling region keeps its arrow keys.
 
 ```tsx
 import { InspectorLayout } from "@plainworks/ui/data/inspector-layout"

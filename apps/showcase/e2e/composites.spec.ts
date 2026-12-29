@@ -70,9 +70,11 @@ test("the filter bar keeps keyboard focus through add, remove, and clear", async
   const filters = page.getByRole("group", { name: "Filters" })
 
   await filters.getByRole("button", { name: "Add filter" }).click()
-  await expect(
-    filters.getByRole("group", { name: "Filter 2" }).getByRole("combobox", { name: "Field" }),
-  ).toBeFocused()
+  const added = filters.getByRole("group", { name: "Filter 2" })
+  await expect(added.getByRole("combobox", { name: "Field" })).toBeFocused()
+  // The new row is a draft until it has a value.
+  await expect(filters.getByRole("status")).toHaveText("1 filter applied")
+  await added.getByRole("textbox", { name: "Value" }).fill("Ada")
   await expect(filters.getByRole("status")).toHaveText("2 filters applied")
 
   await filters.getByRole("button", { name: "Remove filter 2" }).click()

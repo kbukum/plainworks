@@ -109,4 +109,32 @@ describe("Markdown", () => {
     )
     expect(container.textContent).toBe("abcdeGekürzt.")
   })
+
+  it("links footnotes within each rendering and names them for readers", async () => {
+    const source = "Water boils.[^1]\n\n[^1]: At sea level."
+    const { container } = render(
+      <>
+        <Markdown>{source}</Markdown>
+        <Markdown labels={{ footnotes: "Fußnoten" }}>{source}</Markdown>
+      </>,
+    )
+    const references = screen.getAllByRole("link", { name: "1" })
+    expect(references).toHaveLength(2)
+    for (const reference of references) {
+      const note = container.querySelector(reference.getAttribute("href") ?? "#missing")
+      expect(note?.textContent).toContain("At sea level.")
+      const back = note?.querySelector("a")
+      expect(back?.getAttribute("href")).toBe(`#${reference.id}`)
+      expect(back?.getAttribute("aria-label")).toBe("Back to reference 1")
+    }
+    expect(screen.getByRole("heading", { name: "Fußnoten" }).className).toContain("sr-only")
+    const ids = [...container.querySelectorAll("[id]")].map((element) => element.id)
+    expect(new Set(ids).size).toBe(ids.length)
+    await expectNoAxeViolations(container)
+  })
+
+  it("refuses a written fragment link outside its own footnotes", () => {
+    render(<Markdown>{"[jump](#main)"}</Markdown>)
+    expect(screen.queryByRole("link", { name: "jump" })).toBeNull()
+  })
 })

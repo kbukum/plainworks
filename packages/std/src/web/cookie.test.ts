@@ -1,3 +1,4 @@
+import * as fc from "fast-check"
 import { describe, expect, test } from "vitest"
 import {
   type CookieAttributes,
@@ -118,5 +119,33 @@ describe("read cookie", () => {
 
   test("keeps the first occurrence of a duplicated name", () => {
     expect(readCookie("theme=first; theme=second", "theme")).toBe("first")
+  })
+
+  test("returns the first value of every name in any well-formed header", () => {
+    const name = fc.stringMatching(/^[!#$%&'*+\-.^_`|~0-9A-Za-z]{1,8}$/)
+    const value = fc
+      .string({ unit: "binary", maxLength: 12 })
+      .filter((text) => !text.includes(";") && text === text.trim())
+    fc.assert(
+      fc.property(fc.array(fc.tuple(name, value), { maxLength: 6 }), (pairs) => {
+        const jar = parseCookieHeader(pairs.map(([k, v]) => `${k}=${v}`).join("; "))
+        const expected = new Map<string, string>()
+        for (const [k, v] of pairs) if (!expected.has(k)) expected.set(k, v)
+        expect(jar).toEqual(expected)
+      }),
+      { seed: 1, numRuns: 500 },
+    )
+  })
+
+  test("never yields a name or value carrying a pair separator", () => {
+    fc.assert(
+      fc.property(fc.string({ unit: "binary" }), (header) => {
+        for (const [name, value] of parseCookieHeader(header)) {
+          expect(name).not.toMatch(/[;=]/)
+          expect(value).not.toContain(";")
+        }
+      }),
+      { seed: 1, numRuns: 1000 },
+    )
   })
 })

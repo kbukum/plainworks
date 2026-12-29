@@ -1,3 +1,4 @@
+import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { HttpError } from "../errors"
 import { escapeListValue, escapeScalarValue, parseDelimitedList, unescapeValue } from "./codec"
@@ -57,5 +58,19 @@ describe("REST value codec round-trip", () => {
     expect(parseDelimitedList("a,")).toEqual(["a", ""])
     expect(parseDelimitedList(",")).toEqual(["", ""])
     expect(parseDelimitedList([].map(escapeListValue).join(","))).toEqual([])
+  })
+
+  it("round-trips any scalar and any list of non-empty values", () => {
+    const value = fc.oneof(
+      fc.string({ unit: "binary", minLength: 1 }),
+      fc.stringMatching(/^[\\,().a-z\n]{1,8}$/),
+    )
+    fc.assert(
+      fc.property(value, fc.array(value, { maxLength: 5 }), (scalar, values) => {
+        expect(unescapeValue(escapeScalarValue(scalar))).toBe(scalar)
+        expect(parseDelimitedList(values.map(escapeListValue).join(","))).toEqual(values)
+      }),
+      { seed: 1, numRuns: 1000 },
+    )
   })
 })

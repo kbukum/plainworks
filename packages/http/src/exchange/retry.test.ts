@@ -1,4 +1,5 @@
 import { NetworkError, type RetryPolicy } from "@plainworks/std/resilience"
+import * as fc from "fast-check"
 import { expect, test } from "vitest"
 import { HttpError } from "../errors"
 import { parseRetryAfterMs } from "../errors/retry-after"
@@ -64,4 +65,23 @@ test("parseRetryAfterMs ignores an absent, empty, or unparseable value", () => {
   expect(parseRetryAfterMs(null, 0)).toBeUndefined()
   expect(parseRetryAfterMs("   ", 0)).toBeUndefined()
   expect(parseRetryAfterMs("soon", 0)).toBeUndefined()
+})
+
+test("parseRetryAfterMs yields a finite, non-negative delay or none for any header", () => {
+  const header = fc.oneof(
+    fc.string({ unit: "binary" }),
+    fc.stringMatching(/^ ?[0-9]{1,400} ?$/),
+    fc.date({ noInvalidDate: true }).map((date) => date.toUTCString()),
+  )
+  fc.assert(
+    fc.property(header, fc.integer({ min: 0, max: 4_102_444_800_000 }), (value, now) => {
+      const delay = parseRetryAfterMs(value, now)
+      expect(delay === undefined || (Number.isFinite(delay) && delay >= 0)).toBe(true)
+    }),
+    { seed: 1, numRuns: 1000 },
+  )
+})
+
+test("parseRetryAfterMs keeps an oversized delay as a very long one", () => {
+  expect(parseRetryAfterMs("9".repeat(400), 0)).toBe(Number.MAX_SAFE_INTEGER)
 })

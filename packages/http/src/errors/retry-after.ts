@@ -6,7 +6,8 @@ export function parseRetryAfterMs(headerValue: string | null, nowMs: number): nu
   if (headerValue === null) return undefined
   const trimmed = headerValue.trim()
   if (trimmed.length === 0) return undefined
-  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000
+  // A delay too large for a number stays a very long one, never a non-finite value retries ignore.
+  if (/^\d+$/.test(trimmed)) return Math.min(Number(trimmed) * 1000, Number.MAX_SAFE_INTEGER)
   const dateMs = Date.parse(trimmed)
   if (Number.isNaN(dateMs)) return undefined
   return Math.max(0, dateMs - nowMs)

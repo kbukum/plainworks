@@ -1,3 +1,4 @@
+import { RemoteFailure } from "@plainworks/std/failure"
 import type { BackoffPolicy } from "@plainworks/std/resilience"
 import type { AuthHeaderProvider } from "@plainworks/std/seam"
 import { type ManualClock, manualClock } from "@plainworks/std/time"
@@ -622,6 +623,57 @@ describe("auth provider failure", () => {
 
     expect(h.channel.status).toBe("closed")
     expect(h.errors).toHaveLength(1)
+  })
+})
+
+describe("retry bounds", () => {
+  test("a hung connect is retried within the default budget", async () => {
+    const transport = fakeStreamTransport()
+    const delay = manualDelay()
+    const clock = manualClock()
+    const channel = createChannel({
+      transport: transport.factory,
+      backoff: NO_JITTER,
+      clock,
+      delay: delay.delay,
+    })
+    channel.connect()
+    await flushMicrotasks()
+    // The server never answers: let the connect deadline and then the backoff elapse.
+    for (let i = 0; i < 2; i++) {
+      const wait = delay.pending[0]
+      expect(wait).toBeDefined()
+      clock.advance(wait?.ms ?? 0)
+      delay.fireNext()
+      await flushMicrotasks()
+    }
+    expect(transport.attempts).toHaveLength(2)
+    expect(channel.status).toBe("reconnecting")
+    channel.close()
+  })
+
+  test("a stable connection resets the failure count, whatever ends it", async () => {
+    const h = setup({ maxRetries: 1 })
+    h.channel.connect()
+    await nextAttempt(h)
+    for (let i = 0; i < 3; i++) {
+      h.transport.current?.open()
+      h.clock.advance(5_000)
+      h.transport.current?.endError(
+        new RemoteFailure("channel/failure", {
+          code: "unavailable",
+          message: "restarting",
+          retryable: true,
+          violations: [],
+        }),
+      )
+      await flushMicrotasks()
+      h.fireBackoff()
+      await flushMicrotasks()
+    }
+    expect(h.transport.attempts).toHaveLength(4)
+    expect(h.channel.status).toBe("reconnecting")
+    h.channel.close()
   })
 })
 

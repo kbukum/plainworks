@@ -48,14 +48,14 @@ channel.close()
 
 ### Lifecycle
 
-Opaque sessions inject `protectedSession` from `@plainworks/auth/session`. Every protected attempt borrows a cancellable lifetime and releases it on settlement. After a drop, one authoritative status check runs before reconnect backoff, with a one-second deadline. A server retry hint cannot delay recognition of revocation. Expiry, logout, terminal authentication and operational session-store failure stop protected streams rather than launching a browser refresh loop. Existing retry and burst budgets still bound reconnect.
+Opaque sessions inject `protectedSession` from `@plainworks/auth/session`. Every protected attempt borrows a cancellable lifetime and releases it on settlement. After a drop, one authoritative status check runs before reconnect backoff, with a one-second deadline, so a server retry hint cannot delay recognition of revocation. Only a rejected session ends the channel: a check with no answer (offline, slow, or unreachable) is retried like a failed attempt, and nothing reopens until one succeeds. Expiry, logout and a session-store outage stop protected streams rather than launching a browser refresh loop, and only a rejected session signs the user out. The retry and burst budgets still bound reconnect.
 
 A channel moves through `idle → connecting → open → reconnecting → closing → closed`. The reconnect loop is bounded and self-healing:
 
 - **Header-only auth.** The `authProvider` credential is attached as a header on every attempt. A token never lands in a URL. Expired or revoked sessions stop the stream and require login; the channel never runs a token-refresh loop.
 - **Fatal vs retryable.** Classification comes from `std`: a `401`/`403` is fatal and stops the loop (**S1**) rather than reconnecting forever; a transient failure retries with jittered backoff.
-- **Stable-open gating.** A clean end after `minUptimeMs` resets the failure burst. Explicit retryable failures keep their retry hints and attempt count, even after a stable open.
-- **Timeouts.** `connectTimeoutMs` bounds each connection attempt; the optional `idleTimeoutMs` aborts and reconnects a half-dead stream that stops delivering frames without erroring (**S4**).
+- **Stable-open gating.** A connection that stays open for `minUptimeMs` ends the previous failure burst, however it later ends. A server retry hint still applies.
+- **Timeouts.** `connectTimeoutMs` (default 10 s, so a hung connect leaves budget to retry) bounds each connection attempt; the optional `idleTimeoutMs` aborts and reconnects a half-dead stream that stops delivering frames without erroring (**S4**).
 - **Ceiling.** `maxRetries` and `retryBudgetMs` bound each failure burst, including connection admission and backoff. Healthy uptime is excluded. Waits use `max(server minimum, jittered backoff)`; a hint that cannot fit ends retries instead of being shortened.
 
 `connect()` and `close()` are idempotent. `lastEventId` is the last **acknowledged delivery**, not the last received frame. The router acknowledges only after every sink succeeds; direct consumers must call `acknowledge(frame)` after applying it. Reconnect sends that cursor only in `Last-Event-ID`. Reset, queue overflow, and explicit close invalidate outstanding delivery leases.

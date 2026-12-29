@@ -1,3 +1,4 @@
+import { RemoteFailure } from "@plainworks/std/failure"
 import { fixedClock, manualClock } from "@plainworks/std/time"
 import type { WebFetch, WebRequestInit, WebResponse } from "@plainworks/std/web"
 import { deferred, flushMicrotasks, manualDelay } from "@plainworks/testkit"
@@ -122,6 +123,32 @@ describe("opaque browser sessions", () => {
     })
     expect(session.getSnapshot().expiresAt).toBeUndefined()
     lease.release()
+    session.close()
+  })
+
+  test("an unavailable answer a transport reports stops protected work without signing out", async () => {
+    const session = createAuthStore({
+      clock: fixedClock("2099-01-01T00:00:00Z"),
+      fetch: async () => Response.json(authenticated),
+    })
+    await session.revalidate()
+    const lease = await session.protectedSession.acquire()
+    session.protectedSession.invalidate(
+      new RemoteFailure("http/status", {
+        code: "unavailable",
+        authentication: "unavailable",
+        message: "session store unavailable",
+        retryable: false,
+        violations: [],
+      }),
+    )
+    expect(lease.signal.aborted).toBe(true)
+    expect(session.getSnapshot()).toMatchObject({
+      status: "unconfirmed",
+      identity: authenticated.identity,
+    })
+    await session.revalidate()
+    expect(session.getSnapshot().status).toBe("authenticated")
     session.close()
   })
 

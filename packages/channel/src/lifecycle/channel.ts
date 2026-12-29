@@ -36,9 +36,11 @@ import { parseEventCursor } from "../events/cursor"
 import { decodeFailureFrame, type FailureFrameDecoder } from "../events/failure"
 import type { ChannelStatus } from "./status"
 
-const DEFAULT_CONNECT_TIMEOUT_MS = 30_000
+const DEFAULT_CONNECT_TIMEOUT_MS = 10_000
 const DEFAULT_MIN_UPTIME_MS = 1_000
 const DEFAULT_MAX_RETRIES = 10
+// A protected stream's session check before reopening; see `ProtectedSession.revalidate`.
+const SESSION_CHECK_MS = 1_000
 
 /** Construction options for {@link createChannel}. */
 export interface ChannelOptions {
@@ -46,7 +48,11 @@ export interface ChannelOptions {
   readonly transport: StreamTransportFactory
   /** Header-only credential seam; its headers are attached to every (re)connection attempt. */
   readonly authProvider?: AuthHeaderProvider
-  /** An injected protected lifetime; revalidate within one second of a drop, before backoff. */
+  /**
+   * An injected protected lifetime. After a drop it is revalidated within one second, before
+   * backoff, and again before reopening until a check answers. Only a rejected session ends the
+   * channel and invalidates it; a check with no answer is retried like a failed attempt.
+   */
   readonly protectedSession?: ProtectedSession
   /** Static non-secret headers merged into every attempt (auth headers win on conflict). */
   readonly headers?: AuthHeaders
@@ -64,7 +70,7 @@ export interface ChannelOptions {
   readonly maxRetries?: number
   /** Total failed-attempt and backoff budget in one failure burst. Healthy uptime is excluded. */
   readonly retryBudgetMs?: number
-  /** Time budget (ms) to establish each connection before aborting the attempt. Default 30s. */
+  /** Time budget (ms) to establish each connection before aborting the attempt. Default 10s. */
   readonly connectTimeoutMs?: number
   /**
    * Optional idle-read timeout (ms): if no frame arrives within this window of an open stream,
@@ -510,25 +516,51 @@ export function createChannel(options: ChannelOptions): Channel {
     })
   }
 
+  // Only a rejected session invalidates it. A slow or unreachable check is not a verdict, and the
+  // session owner settles its own state when a check fails.
+  const checkSession = async (
+    session: ProtectedSession,
+    budgetMs: number,
+    signal: WebAbortSignal,
+  ): Promise<void> => {
+    try {
+      await withTimeout(
+        (bounded) => session.revalidate({ signal: bounded }),
+        Math.min(SESSION_CHECK_MS, budgetMs),
+        { signal, delay },
+      )
+    } catch (error) {
+      if (error instanceof RemoteFailure && error.authentication === "unauthenticated") {
+        session.invalidate(error)
+      }
+      throw error
+    }
+  }
+
   const runReconnectLoop = async (session: Session): Promise<void> => {
     const channelSignal = session.controller.signal
     let terminalError: ChannelError | undefined
     let failures = 0
     let failureStartedAt: number | undefined
     let previousMs = backoff.baseMs
+    // Set while the last session check got no answer: nothing reopens until one succeeds.
+    let unconfirmed = false
+    const budgetLeft = (): number =>
+      retryBudgetMs - (failureStartedAt === undefined ? 0 : clock.now() - failureStartedAt)
     while (!session.closed) {
       failureStartedAt ??= clock.now()
-      const burstStartedAt = failureStartedAt
-      const admissionBudgetMs = Math.min(
-        connectTimeoutMs,
-        retryBudgetMs - (clock.now() - failureStartedAt),
-      )
+      const admissionBudgetMs = Math.min(connectTimeoutMs, budgetLeft())
       if (admissionBudgetMs <= 0) {
         terminalError = toTerminalError(new RetryError(Math.max(1, failures)))
         break
       }
       let failure: unknown
+      session.openedAt = undefined
       try {
+        if (unconfirmed && protectedSession !== undefined) {
+          await checkSession(protectedSession, admissionBudgetMs, channelSignal)
+          unconfirmed = false
+        }
         await runOneConnection(session, channelSignal, admissionBudgetMs)
         failures = 0
         failureStartedAt = undefined
@@ -540,8 +572,11 @@ export function createChannel(options: ChannelOptions): Channel {
           terminalError = toTerminalError(error)
           break
         }
+        // A connection that was stable ends the previous burst, whatever ended it.
         if (session.openedAt !== undefined && clock.now() - session.openedAt >= minUptimeMs) {
-          failureStartedAt = burstStartedAt + clock.now() - session.openedAt
+          failures = 0
+          failureStartedAt = clock.now()
+          previousMs = backoff.baseMs
         }
         failures++
         if (failures > maxRetries) {
@@ -555,22 +590,16 @@ export function createChannel(options: ChannelOptions): Channel {
         break
       }
       setStatus("reconnecting")
-      if (protectedSession !== undefined) {
+      if (protectedSession !== undefined && !unconfirmed) {
         try {
-          await withTimeout(
-            (signal) => protectedSession.revalidate({ signal }),
-            Math.min(
-              1_000,
-              retryBudgetMs - (failureStartedAt === undefined ? 0 : clock.now() - failureStartedAt),
-            ),
-            { signal: channelSignal, delay },
-          )
+          await checkSession(protectedSession, budgetLeft(), channelSignal)
         } catch (error) {
-          if (!session.closed) {
-            protectedSession.invalidate(error)
+          if (session.closed) break
+          if (!isRetryableFailure(error)) {
             terminalError = toTerminalError(error)
+            break
           }
-          break
+          unconfirmed = true
         }
       }
       const minimum = Math.max(
@@ -578,9 +607,7 @@ export function createChannel(options: ChannelOptions): Channel {
         failure instanceof RemoteFailure ? (failure.retryAfterMs ?? 0) : 0,
       )
       const waitMs = retryDelay(backoff, Math.max(0, failures - 1), random, previousMs, minimum)
-      const remaining =
-        retryBudgetMs - (failureStartedAt === undefined ? 0 : clock.now() - failureStartedAt)
-      if (waitMs >= remaining) {
+      if (waitMs >= budgetLeft()) {
         terminalError = toTerminalError(new RetryError(Math.max(1, failures), { cause: failure }))
         break
       }

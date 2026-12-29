@@ -41,6 +41,9 @@ export interface ProtectedSession {
   acquire(context?: AuthContext): Promise<ProtectedSessionLease>
   /** One bounded authoritative check before a protected stream reconnects. */
   revalidate(context?: AuthContext): Promise<void>
-  /** Terminal/operational authentication outcomes fail closed for every borrowed operation. */
+  /**
+   * Report an authentication verdict a transport received. It stops every borrowed operation; only
+   * an `unauthenticated` outcome ends the session, and an `unavailable` one does not sign out.
+   */
   invalidate(cause: unknown): void
 }

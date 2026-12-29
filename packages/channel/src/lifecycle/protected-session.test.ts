@@ -1,4 +1,5 @@
 import { RemoteFailure } from "@plainworks/std/failure"
+import { NetworkError } from "@plainworks/std/resilience"
 import type { ProtectedSession, StreamTransport } from "@plainworks/std/seam"
 import type { WebAbortSignal } from "@plainworks/std/web"
 import { flushMicrotasks, manualDelay } from "@plainworks/testkit"
@@ -75,10 +76,11 @@ test("protected reconnect validates status once and cannot blindly reopen after 
   expect(delay.pending).toHaveLength(0)
 })
 
-test("a held reconnect status is cancelled within one second", async () => {
+test("a held reconnect status is cancelled within one second and never signs out", async () => {
   const transport = fakeStreamTransport()
   const delay = manualDelay()
   let statusSignal: WebAbortSignal | undefined
+  const invalidate = vi.fn()
   const channel = createChannel({
     transport: transport.factory,
     delay: delay.delay,
@@ -92,8 +94,9 @@ test("a held reconnect status is cancelled within one second", async () => {
         statusSignal = signal
         return new Promise(() => {})
       },
-      invalidate: () => {},
+      invalidate,
     },
+    backoff: { baseMs: 10, maxMs: 10, factor: 1, jitter: "none" },
   })
   channel.connect()
   await flushMicrotasks()
@@ -103,9 +106,80 @@ test("a held reconnect status is cancelled within one second", async () => {
   delay.fireWhere((ms) => ms === 1_000)
   await flushMicrotasks()
   expect(statusSignal?.aborted).toBe(true)
+  expect(invalidate).not.toHaveBeenCalled()
+  expect(channel.status).toBe("reconnecting")
+  // The session is checked again before anything reopens.
+  expect(transport.attempts).toHaveLength(1)
+  channel.close()
+  expect(delay.pending).toHaveLength(0)
+})
+
+test("a check that gets no answer is retried, and the stream reopens once it succeeds", async () => {
+  const transport = fakeStreamTransport()
+  const delay = manualDelay()
+  const invalidate = vi.fn()
+  const revalidate = vi
+    .fn<ProtectedSession["revalidate"]>()
+    .mockRejectedValueOnce(new NetworkError("offline"))
+    .mockResolvedValue(undefined)
+  const channel = createChannel({
+    transport: transport.factory,
+    delay: delay.delay,
+    protectedSession: {
+      acquire: async () => ({
+        signal: new AbortController().signal,
+        headers: {},
+        release: () => {},
+      }),
+      revalidate,
+      invalidate,
+    },
+    backoff: { baseMs: 10, maxMs: 10, factor: 1, jitter: "none" },
+  })
+  channel.connect()
+  await flushMicrotasks()
+  transport.current?.open()
+  transport.current?.endError(new NetworkError("dropped"))
+  await flushMicrotasks()
+  delay.fireWhere((ms) => ms === 10)
+  await flushMicrotasks()
+
+  expect(revalidate).toHaveBeenCalledTimes(2)
+  expect(transport.attempts).toHaveLength(2)
+  expect(invalidate).not.toHaveBeenCalled()
+  channel.close()
+})
+
+test("a rejected session check signs out and ends the channel", async () => {
+  const transport = fakeStreamTransport()
+  const invalidate = vi.fn()
+  const rejected = new RemoteFailure("auth/session-ended", {
+    code: "unauthenticated",
+    message: "signed out",
+    retryable: false,
+    violations: [],
+  })
+  const channel = createChannel({
+    transport: transport.factory,
+    delay: manualDelay().delay,
+    protectedSession: {
+      acquire: async () => ({
+        signal: new AbortController().signal,
+        headers: {},
+        release: () => {},
+      }),
+      revalidate: () => Promise.reject(rejected),
+      invalidate,
+    },
+  })
+  channel.connect()
+  await flushMicrotasks()
+  transport.current?.endOk()
+  await flushMicrotasks()
+
+  expect(invalidate).toHaveBeenCalledWith(rejected)
   expect(channel.status).toBe("closed")
   expect(transport.attempts).toHaveLength(1)
-  expect(delay.pending).toHaveLength(0)
 })
 
 test("100 protected stream teardown cycles leave no transport, timers or borrowed leases", async () => {

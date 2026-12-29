@@ -375,12 +375,13 @@ export function createAuthStore(config: AuthStoreConfig = {}): AuthStore {
       return { signal: lifetime.signal, headers, release: () => {} }
     },
     revalidate,
+    // A transport reports a terminal or operational verdict: only a rejected session signs out. An
+    // ended session stays ended, whatever a late request reports.
     invalidate(cause) {
       generation++
-      blocked = true
       statusController?.abort()
       statusFlight = undefined
-      clear(cause)
+      if (!blocked) settleFailedStatus(cause)
     },
   }
 

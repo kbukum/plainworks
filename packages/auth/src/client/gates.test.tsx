@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import type { Authorizer, Decision, Identity } from "@plainworks/std/seam"
+import { fixedClock } from "@plainworks/std/time"
 import { type Deferred, deferred } from "@plainworks/testkit"
 import { expectNoAxeViolations } from "@plainworks/testkit/client"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { type ReactNode, useState } from "react"
+import { type ReactNode, useEffect, useState } from "react"
 import { afterEach, describe, expect, test, vi } from "vitest"
 import { createAuthStore, type SessionSnapshot } from "../session"
 import { createAuthGates } from "./gates"
@@ -60,6 +61,46 @@ describe("RequireAuth", () => {
 })
 
 describe("Can", () => {
+  test("keeps its children mounted when a status check confirms the same identity", async () => {
+    const context = createSessionContext()
+    const { Can } = createAuthGates(context)
+    const identity = {
+      subject: "u1",
+      kind: "user",
+      restrictions: { mode: "unrestricted" },
+    } as const
+    const runtime = createAuthStore({
+      clock: fixedClock("2099-01-01T00:00:00Z"),
+      initialSnapshot: { status: "authenticated", identity },
+      fetch: async () =>
+        Response.json({
+          status: "authenticated",
+          identity,
+          expiresAt: "2099-01-01T00:30:00Z",
+          csrfToken: "proof",
+        }),
+    })
+    let mounts = 0
+    function Editor(): ReactNode {
+      useEffect(() => {
+        mounts++
+      }, [])
+      return <p>Draft</p>
+    }
+    render(
+      <context.SessionProvider runtime={runtime}>
+        <Can authorizer={allowAll} action="post:edit">
+          <Editor />
+        </Can>
+      </context.SessionProvider>,
+    )
+    await screen.findByText("Draft")
+    await act(() => runtime.revalidate())
+
+    expect(screen.getByText("Draft")).toBeDefined()
+    expect(mounts).toBe(1)
+    runtime.close()
+  })
   test("renders its children when the authorizer allows the action", async () => {
     const context = createSessionContext()
     const { Can } = createAuthGates(context)

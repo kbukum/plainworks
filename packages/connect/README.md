@@ -39,7 +39,7 @@ import { EchoService } from "./gen/echo_pb" // your generated service
 const transport = createConnectRpcTransport({
   baseUrl: "https://api.example.com",
   authProvider: async () => ({ Authorization: `Bearer ${await token()}` }),
-  timeoutMs: 30_000,
+  timeoutMs: 10_000, // per attempt; keep it below the retry budget (30 s by default)
   retry: { maxAttempts: 3, backoff: { baseMs: 200, maxMs: 5_000, factor: 2, jitter: "full" } },
 })
 
@@ -62,7 +62,7 @@ The wire format defaults to JSON (`useBinaryFormat: false`) for debuggability; s
 
 ## Resilience & interceptor order
 
-Every **unary** call has a per-attempt timeout. Opt-in retries use bounded, jittered backoff and derive idempotency from the method's proto declaration (`NO_SIDE_EFFECTS`/`IDEMPOTENT`). The total `retry.budgetMs` includes admission, attempts, and waits; it defaults to 30 seconds. A server delay is a minimum, never shortened to `backoff.maxMs`. If it cannot fit the remaining budget, the call stops.
+Every **unary** call has a per-attempt timeout: 30 seconds by default, 10 seconds when `retry` is set. Opt-in retries use bounded, jittered backoff and derive idempotency from the method's proto declaration (`NO_SIDE_EFFECTS`/`IDEMPOTENT`). The total `retry.budgetMs` includes admission, attempts, and waits; it defaults to 30 seconds. A server delay is a minimum, never shortened to `backoff.maxMs`. If it cannot fit the remaining budget, the call stops.
 
 Streams never retry. `timeoutMs` bounds header arrival, then the gap between consumed messages, including time before the first pull. An idle stream aborts; iterator cleanup has a separate wait bounded by `timeoutMs`. Pull promptly or cancel explicitly.
 

@@ -17,7 +17,7 @@ export {
 export type { Classification, FailureCategory, FailureDisposition } from "./classify"
 export { classifyError, classifyStatus, isRetryable, NetworkError, StatusError } from "./classify"
 export type { RetryDeps, RetryPolicy } from "./retry"
-export { RetryError, runWithRetry } from "./retry"
+export { RetryBudgetError, RetryError, runWithRetry } from "./retry"
 export { retryDelay } from "./retry-delay"
 export type { Deadline, Delay } from "./timeout"
 export {

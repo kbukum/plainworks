@@ -21,20 +21,24 @@ export async function decodeResponseFailure(
     "application/problem+json"
   if (problem) {
     const body = await jsonCodec.decode(response, signal)
-    try {
-      return HttpError.problem(
-        response.status,
-        failures({ status: response.status, body, retryAfterMs }),
-      )
-    } catch (cause) {
-      if (!(cause instanceof FailureDecodeError)) throw cause
-      return HttpError.decode({ cause })
+    // An empty problem body carries nothing to read, so the status alone decides.
+    if (body !== undefined) {
+      try {
+        return HttpError.problem(
+          response.status,
+          failures({ status: response.status, body, retryAfterMs }),
+        )
+      } catch (cause) {
+        if (!(cause instanceof FailureDecodeError)) throw cause
+        return HttpError.decode({ cause })
+      }
     }
+  } else if (response.body !== null) {
+    // The HTTP status is the terminal outcome; release the unread body best-effort without
+    // blocking it on the source's optional async cleanup, which could otherwise outrun the request
+    // deadline and turn a known rejection into a timeout.
+    cancelReadable(response.body)
   }
-  // The HTTP status is the terminal outcome; release the unread body best-effort without blocking
-  // it on the source's optional async cleanup, which could otherwise outrun the request deadline
-  // and turn a known rejection into a timeout.
-  if (response.body !== null) cancelReadable(response.body)
   return HttpError.status(response.status, {
     cause: response,
     ...(retryAfterMs === undefined ? {} : { retryAfterMs }),

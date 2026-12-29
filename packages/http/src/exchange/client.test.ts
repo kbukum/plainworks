@@ -574,3 +574,44 @@ test("skips schema validation for an empty/no-content response", async () => {
 
   expect(response.data).toBeUndefined()
 })
+
+test("a hung request is retried within the default budget", async () => {
+  vi.useFakeTimers()
+  try {
+    let attempts = 0
+    const client = createHttpClient({
+      baseUrl: "https://api.test",
+      fetch: () => {
+        attempts++
+        return new Promise<never>(() => {})
+      },
+      retry: { ...retry, backoff: { baseMs: 10, maxMs: 10, factor: 1, jitter: "none" } },
+    })
+    const outcome = client.request({ path: "widgets" }).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(30_000)
+    const error = await outcome
+
+    expect(attempts).toBeGreaterThan(1)
+    expect(error).toMatchObject({ kind: "http/timeout", retryable: true })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("a budget spent during one long attempt surfaces as a timeout, not an abort", async () => {
+  vi.useFakeTimers()
+  try {
+    const client = createHttpClient({
+      baseUrl: "https://api.test",
+      fetch: () => new Promise<never>(() => {}),
+      timeoutMs: 30_000,
+      retry,
+    })
+    const outcome = client.request({ path: "widgets" }).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(30_000)
+
+    expect(await outcome).toMatchObject({ kind: "http/timeout" })
+  } finally {
+    vi.useRealTimers()
+  }
+})

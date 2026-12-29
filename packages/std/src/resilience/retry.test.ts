@@ -1,8 +1,8 @@
-import { expect, test } from "vitest"
+import { expect, test, vi } from "vitest"
 import { createSeededRandom } from "../random"
 import type { WebAbortSignal } from "../web"
-import { NetworkError } from "./classify"
-import { RetryError, type RetryPolicy, runWithRetry } from "./retry"
+import { isRetryable, NetworkError } from "./classify"
+import { RetryBudgetError, RetryError, type RetryPolicy, runWithRetry } from "./retry"
 import type { Delay } from "./timeout"
 import { AbortError } from "./timeout"
 
@@ -295,4 +295,29 @@ test("an abort between backoff and the next attempt stops the loop", async () =>
     ),
   ).rejects.toBeInstanceOf(AbortError)
   expect(attempts).toBe(1)
+})
+
+test("a spent budget is a typed, retryable budget error carrying the last failure", async () => {
+  vi.useFakeTimers()
+  try {
+    let attempts = 0
+    const failure = retryable()
+    const running = runWithRetry(
+      () => {
+        attempts++
+        return attempts === 1 ? Promise.reject(failure) : new Promise<never>(() => {})
+      },
+      { ...idempotent, budgetMs: 100 },
+      { delay: recordingDelay().delay },
+    )
+    const outcome = running.catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(100)
+    const error = await outcome
+
+    expect(error).toBeInstanceOf(RetryBudgetError)
+    expect(error).toMatchObject({ budgetMs: 100, cause: failure })
+    expect(isRetryable(error)).toBe(true)
+  } finally {
+    vi.useRealTimers()
+  }
 })

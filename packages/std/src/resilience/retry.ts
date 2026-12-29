@@ -57,6 +57,20 @@ export class RetryError extends PlainError<"std/retry-exhausted"> {
 }
 
 /**
+ * Raised when the retry budget runs out while an attempt or a wait is still pending. It is a
+ * retryable timeout, not a caller abort; `cause` is the last failure, when an attempt settled.
+ */
+export class RetryBudgetError extends PlainError<"std/retry-budget"> {
+  override readonly name: string = "RetryBudgetError"
+  readonly budgetMs: number
+
+  constructor(budgetMs: number, options?: { cause?: unknown }) {
+    super("std/retry-budget", `Retry budget of ${budgetMs}ms spent`, options)
+    this.budgetMs = budgetMs
+  }
+}
+
+/**
  * Drive `operation` under `policy`: attempt, and on a retryable failure of an idempotent operation
  * wait a bounded, jittered backoff (honoring a `retryAfter` hint when present) before the next
  * attempt, up to `maxAttempts`. A non-idempotent or non-retryable failure propagates immediately; a
@@ -80,8 +94,23 @@ export async function runWithRetry<T>(
   const signal = combineSignals(deps.signal, deadline.signal, owner.signal)
   const clock = deps.clock ?? systemClock
   const expiresAt = clock.now() + budgetMs
+  let lastFailure: { readonly cause: unknown } | undefined
   try {
-    return await runAttempts(operation, policy, { ...deps, signal }, () => expiresAt - clock.now())
+    return await runAttempts(
+      operation,
+      policy,
+      { ...deps, signal },
+      () => expiresAt - clock.now(),
+      (cause) => {
+        lastFailure = { cause }
+      },
+    )
+  } catch (error) {
+    // The budget's own deadline cut an attempt or a wait short, not the caller.
+    if (error instanceof AbortError && deadline.signal.aborted && !deps.signal?.aborted) {
+      throw new RetryBudgetError(budgetMs, lastFailure)
+    }
+    throw error
   } finally {
     deadline.dispose()
     owner.abort()
@@ -93,6 +122,7 @@ async function runAttempts<T>(
   policy: RetryPolicy,
   deps: RetryDeps,
   remainingMs: () => number,
+  onFailure: (cause: unknown) => void,
 ): Promise<T> {
   if (!isPositiveInteger(policy.maxAttempts)) {
     throw new RangeError("RetryPolicy.maxAttempts must be an integer >= 1")
@@ -112,6 +142,7 @@ async function runAttempts<T>(
     try {
       return await attemptOnce(operation, attempt, deps.signal)
     } catch (error) {
+      if (!deps.signal?.aborted) onFailure(error)
       // Classify once: a custom predicate may be stateful or costly, and the same verdict drives
       // both the give-up decision and the RetryError wrap on the final attempt.
       const retryable =

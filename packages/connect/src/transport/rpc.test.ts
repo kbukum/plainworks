@@ -56,6 +56,27 @@ describe("createConnectRpcTransport", () => {
     expect(error).toMatchObject({ code: "deadline_exceeded", rawCode: Code.DeadlineExceeded })
   })
 
+  test("retries a hung call within the default budget", async () => {
+    vi.useFakeTimers()
+    try {
+      const network = fakeFetch(["hang", "hang", "hang"])
+      const transport = createConnectRpcTransport({
+        baseUrl: BASE_URL,
+        retry: { maxAttempts: 3, backoff: { baseMs: 10, maxMs: 10, factor: 1, jitter: "none" } },
+        fetch: network.fetch,
+      })
+      const outcome = createClient(EchoService, transport)
+        .echo({ message: "ping" })
+        .catch((reason: unknown) => reason)
+      await vi.advanceTimersByTimeAsync(30_000)
+
+      expect(await outcome).toMatchObject({ code: "deadline_exceeded" })
+      expect(network.calls.length).toBeGreaterThan(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   test("never retries a non-idempotent write", async () => {
     const network = fakeFetch([jsonResponse({ code: "unavailable", message: "down" }, 503)])
     const transport = createConnectRpcTransport({

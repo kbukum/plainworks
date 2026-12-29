@@ -53,7 +53,7 @@ function parsePort(raw: string): Result<number> {
 
 Compose the resilience primitives to protect a call path — a per-attempt timeout inside a bounded, jittered retry, with failures expressed as the typed shapes the shared classifier understands:
 
-`runWithRetry` has a total `budgetMs` (30 seconds by default), including admission and waits. A server minimum is never capped downward: if it cannot fit, retries stop. Explicit false and terminal authentication cannot be overridden by a custom predicate.
+`runWithRetry` has a total `budgetMs` (30 seconds by default), including admission and waits. A budget that runs out while an attempt or a wait is pending throws a retryable `RetryBudgetError`, never a caller's `AbortError`. A server minimum is never capped downward: if it cannot fit, retries stop. Explicit false and terminal authentication cannot be overridden by a custom predicate.
 
 ```ts
 import {

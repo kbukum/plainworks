@@ -74,8 +74,9 @@ function errorName(error: unknown): string | undefined {
 }
 
 /**
- * Classify a thrown value. A per-attempt timeout is retryable; a caller/deadline abort is fatal
- * (the overall budget is spent — do not retry); a retry-exhausted wrapper (`std/retry-exhausted`)
+ * Classify a thrown value. A per-attempt timeout or a spent retry budget is retryable; a
+ * caller/deadline abort is fatal (the overall budget is spent — do not retry); a retry-exhausted
+ * wrapper (`std/retry-exhausted`)
  * is classified from its preserved cause, so a repeatedly-failing idempotent call still counts
  * toward a breaker; a {@link StatusError} defers to {@link classifyStatus}; a {@link NetworkError}
  * — the type a transport wraps a failed `fetch` in — is a retryable network fault. Anything
@@ -90,7 +91,7 @@ export function classifyError(error: unknown): Classification {
     }
   }
   const name = errorName(error)
-  if (name === "TimeoutError") {
+  if (name === "TimeoutError" || name === "RetryBudgetError") {
     return { category: "timeout", disposition: "retryable" }
   }
   if (name === "AbortError") {

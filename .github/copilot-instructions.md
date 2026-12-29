@@ -15,9 +15,9 @@ Host-independent React and TypeScript capabilities. Consumers choose their hosts
 
 ## Work and validation
 
-- Preserve worktree and index changes. Commit, amend, push, publish, or open draft PRs only when authorized, through the matching skill.
+- Preserve worktree and index changes. Commit, amend, push, publish, or open draft PRs only when authorized, through the matching skill. Never bypass Git hooks or force-push; `.github/hooks/guard.py` denies both.
 - Load only the matching [skill](skills/README.md) and the sections it needs. Plans live in `tmp/<plan>/`, reusing existing folders; apply each selected step fully and record progress in the step.
-- `bun run verify --filter=@plainworks/<name>` scopes package gates, `bun run verify --list` describes them, and unscoped `bun run verify` is full acceptance. Use [validate](skills/validate/SKILL.md) for integration, UI, and generator checks. Prose-only edits need documentation checks only.
+- Once per clone: `bun install && bun run setup-hooks`. `bun run verify --filter=@plainworks/<name>` scopes package gates, `bun run verify --list` describes them, and unscoped `bun run verify` is full acceptance. Use [validate](skills/validate/SKILL.md) for integration, UI, and generator checks. Prose-only edits need the [documentation checks](skills/validate/SKILL.md#run-the-gates).
 
 ## Where to read
 
@@ -30,7 +30,7 @@ Read only the section the task needs; do not preload the whole reference.
 | Integrations, adapters, new packages | [Ownership boundary](engineering.md#ownership-boundary), [Code structure](engineering.md#code-structure) |
 | Exports, types, errors, release line | [Public API and stability](engineering.md#public-api-and-stability) |
 | Runtime, async, failures | [Host independence](engineering.md#host-independence), [Errors, async, and composition](engineering.md#errors-async-and-composition) |
-| Auth, crypto, untrusted input | [Security and privacy](engineering.md#security-and-privacy) |
+| Auth, crypto, untrusted input | [Security and privacy](engineering.md#security-and-privacy), [security checklist](security-checklist.md) |
 | UI, theme, atoms | [UI quality](engineering.md#ui-quality) |
 | Tests and acceptance | [Testing and proof](engineering.md#testing-and-proof), [Definition of Done](engineering.md#definition-of-done) |
 | Docs, comments, Changesets | [Documentation and consumer experience](engineering.md#documentation-and-consumer-experience) |

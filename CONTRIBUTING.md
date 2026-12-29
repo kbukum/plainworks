@@ -42,7 +42,7 @@ Run every repository gate before handoff. `verify` runs them in order and stops 
 bun run verify
 ```
 
-`bun run format` applies Biome fixes. Coverage floors are part of [Testing and proof](.github/engineering.md#testing-and-proof).
+`bun run format` applies Biome fixes. Coverage floors are part of [Testing and proof](.github/engineering.md#testing-and-proof). `bun run test:mutation` mutates the security-relevant modules to find weak tests; CI runs it nightly and it never blocks.
 
 ## Add a package
 

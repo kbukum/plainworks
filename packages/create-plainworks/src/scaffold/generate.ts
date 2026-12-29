@@ -1,6 +1,7 @@
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { copyTemplate } from "./copy"
+import type { PackageManager } from "./finalize"
 import { type PackageManifest, rewriteManifest, type VersionResolvers } from "./manifest"
 
 // Orchestrate the deterministic, filesystem half of a scaffold: refuse a non-empty target, copy the
@@ -16,6 +17,8 @@ export interface GenerateProjectOptions extends VersionResolvers {
   readonly targetDir: string
   /** Absolute path of the template directory to copy. */
   readonly templateDir: string
+  /** The package manager the project will use; Dependabot updates its lockfile. */
+  readonly packageManager?: PackageManager
 }
 
 /** Raised when the target directory already contains files. */
@@ -59,4 +62,15 @@ export function generateProject(options: GenerateProjectOptions): void {
     catalogVersions: options.catalogVersions,
   })
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`)
+  if (options.packageManager !== undefined && options.packageManager !== "bun") {
+    pointUpdatesAtNpm(options.targetDir)
+  }
+}
+
+/** Dependabot's `npm` ecosystem reads the lockfiles of npm, pnpm, and Yarn. */
+function pointUpdatesAtNpm(targetDir: string): void {
+  const config = join(targetDir, ".github", "dependabot.yml")
+  if (!existsSync(config)) return
+  const text = readFileSync(config, "utf8")
+  writeFileSync(config, text.replace('package-ecosystem: "bun"', 'package-ecosystem: "npm"'))
 }

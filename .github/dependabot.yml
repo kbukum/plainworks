@@ -7,6 +7,8 @@ updates:
     directories:
       - "/"
       - "/.github/actions/*"
+      # The workflows every generated project starts with.
+      - "/packages/create-plainworks/starter/.github/workflows"
     schedule:
       interval: "weekly"
       day: "friday"

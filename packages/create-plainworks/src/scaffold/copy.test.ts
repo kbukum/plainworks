@@ -8,6 +8,7 @@ describe("targetName", () => {
   it("restores known dotfile markers to a dotfile", () => {
     expect(targetName("_gitignore")).toBe(".gitignore")
     expect(targetName("_npmrc")).toBe(".npmrc")
+    expect(targetName("_bunfig.toml")).toBe("bunfig.toml")
   })
 
   it("leaves legitimate underscore-prefixed files and ordinary names unchanged", () => {

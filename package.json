@@ -28,7 +28,7 @@
     "format": "biome check --write .",
     "check-markdown": "markdownlint-cli2",
     "check-links": "git ls-files -z --cached --others --exclude-standard '*.md' | xargs -0 plainworks-binaries lychee --offline --include-fragments=anchor-only --no-progress --root-dir \"$PWD\"",
-    "check-workflows": "plainworks-binaries actionlint && plainworks-binaries zizmor --offline .",
+    "check-workflows": "plainworks-binaries actionlint .github/workflows/*.yml packages/create-plainworks/starter/.github/workflows/*.yml && plainworks-binaries zizmor --offline . packages/create-plainworks/starter",
     "check-secrets": "plainworks-binaries gitleaks git --redact --no-banner .",
     "check-guard": "python3 .github/hooks/test_guard.py",
     "check-licenses": "plainworks-licenses",

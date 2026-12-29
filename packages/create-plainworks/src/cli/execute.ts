@@ -105,6 +105,7 @@ export async function executeScaffold(
       templateDir: exampleDir,
       plainworksVersions: PLAINWORKS_VERSIONS,
       catalogVersions: CATALOG_VERSIONS,
+      packageManager,
     })
     if (resolved.install) installDependencies(resolved.targetDir, packageManager, runner)
     if (resolved.git) initGit(resolved.targetDir, runner)

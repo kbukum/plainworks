@@ -39,6 +39,16 @@ A minimal but fully wired host: the composition kernel, `theme`, `query`, `chann
 | `-y`, `--yes` | prompt | Accept defaults without prompting (for CI). |
 | `-h`, `--help` | — | Show help. |
 
+## Security and agent tooling
+
+Every generated project starts with:
+
+- A CI workflow with SHA-pinned actions and read-only permissions: locked install, typecheck, build, dependency audit (high and above), and a `gitleaks` history scan.
+- Dependabot with a 7-day cooldown (the `npm` ecosystem unless you scaffold with Bun) and a `bunfig.toml` minimum release age. The kit's own packages are exempt.
+- The agent guard hook for Copilot and Claude Code, plus `AGENTS.md`, `CLAUDE.md`, and project instructions.
+
+The workflow installs from `bun.lock` or `package-lock.json`; with another package manager, add its locked install.
+
 ## Versions
 
 The generated `package.json` resolves workspace protocol ranges so the scaffolded project stands alone: every `@plainworks/*` dependency is pinned to the exact published version this initializer ships with, and shared third-party dependencies are resolved from the catalog semver ranges (no `workspace:` or `catalog:` protocols leak). A drift check keeps that version map in sync with the monorepo catalog.

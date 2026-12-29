@@ -233,12 +233,39 @@ describe("live snapshot ownership", () => {
     pending[1]?.resolve(2)
     await flushMicrotasks()
     await flushMicrotasks()
-    live.connected(signal)
-    await flushMicrotasks()
     expect(calls).toBe(2)
     expect(client.getQueryData(["items"])).toBe(0)
     expect(live.status).toBe("stale")
     expect(live.error).toBeDefined()
+    live.close()
+    client.clear()
+  })
+
+  it("starts a new recovery cycle when a connection returns after a failed snapshot", async () => {
+    const client = createQueryClient()
+    let fail = true
+    const live = createLiveQuery(
+      client,
+      {
+        queryKey: ["items"],
+        queryFn: async () => {
+          if (fail) throw new Error("offline")
+          return 1
+        },
+      },
+      { backoff },
+    )
+    live.connected(signal)
+    await flushMicrotasks()
+    await flushMicrotasks()
+    expect(live.status).toBe("stale")
+    fail = false
+    live.connected(signal)
+    await flushMicrotasks()
+    await flushMicrotasks()
+    expect(live.status).toBe("fresh")
+    expect(live.error).toBeUndefined()
+    expect(client.getQueryData(["items"])).toBe(1)
     live.close()
     client.clear()
   })

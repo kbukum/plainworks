@@ -1,10 +1,11 @@
-// The neutral (`.`) WebSocket transport: one attempt over an injected socket seam, decoding each
-// inbound message to a channel frame. Reconnect/backoff/timeouts live in the channel core; this
-// stays a thin per-attempt adapter. An optional app-level heartbeat sends a periodic ping through
-// the injected `Delay` seam so a NAT/proxy keeps the connection alive; the server's pong is an
-// ordinary inbound frame that resets the core's idle-read timer.
+// The neutral (`.`) WebSocket transport: one attempt over an injected socket seam, reading each
+// inbound message through an injected frame decoder. Reconnect/backoff/timeouts live in the channel
+// core; this stays a thin per-attempt adapter. An optional app-level heartbeat sends a periodic
+// ping through the injected `Delay` seam so a NAT/proxy keeps the connection alive; the server's
+// pong is an ordinary inbound frame that resets the core's idle-read timer.
 import { type Delay, systemDelay } from "@plainworks/std/resilience"
 import type {
+  StreamFrame,
   StreamTransport,
   StreamTransportContext,
   StreamTransportFactory,
@@ -13,6 +14,7 @@ import { assertDurationMs } from "../../duration"
 import { ChannelError } from "../../errors"
 import { resolveUrl, type UrlSource } from "../url"
 import {
+  RESUME_HEADER,
   resolveGlobalSocketFactory,
   SOCKET_OPEN,
   type WebSocketFactory,
@@ -27,10 +29,20 @@ export interface WsHeartbeat {
   readonly message?: string
 }
 
+/**
+ * Read one socket message (text, or binary decoded as UTF-8) into the frame the channel dispatches:
+ * its `type` (including the `connected`, `reset` and `failure` controls), `data`, and optionally
+ * the `id` to resume from and a `retry` delay. The message is untrusted: throw when it is
+ * malformed, which fails the attempt as a protocol error.
+ */
+export type WsFrameDecoder = (message: string) => StreamFrame
+
 /** Construction options for {@link createWsTransport}. */
 export interface WsTransportOptions {
   /** The WebSocket endpoint — a string, or a provider re-resolved on every attempt (never a token). */
   readonly url: UrlSource
+  /** Reads each message with the server's framing. */
+  readonly decode: WsFrameDecoder
   /** Injected socket factory; defaults to `globalThis.WebSocket` (which cannot forward headers). */
   readonly socketFactory?: WebSocketFactory
   /** Optional WebSocket subprotocols. */
@@ -43,12 +55,12 @@ export interface WsTransportOptions {
 
 /**
  * A pluggable WebSocket {@link StreamTransportFactory} for {@link createChannel}. Each attempt
- * opens one socket (header-only auth via the injected factory), signals `onOpen`, maps every
- * inbound message to an `onFrame` of type `"message"`, and resolves on a clean close / rejects on
- * an error or dirty close.
+ * opens one socket (header-only auth and `Last-Event-ID` resume via the injected factory), signals
+ * `onOpen`, maps every inbound message through `decode` to an `onFrame`, and resolves on a clean
+ * close / rejects on an error or dirty close.
  */
 export function createWsTransport(options: WsTransportOptions): StreamTransportFactory {
-  const { url, protocols, heartbeat, delay = systemDelay } = options
+  const { url, decode, protocols, heartbeat, delay = systemDelay } = options
   const socketFactory = options.socketFactory ?? resolveGlobalSocketFactory()
   if (heartbeat !== undefined) {
     // Fail fast at construction: an invalid interval would otherwise surface mid-stream as a delay
@@ -71,7 +83,11 @@ export function createWsTransport(options: WsTransportOptions): StreamTransportF
         }
         let settled = false
         let stopHeartbeat = (): void => {}
-        const socket = socketFactory(endpoint, { headers: context.headers, protocols })
+        const headers =
+          context.lastEventId === undefined
+            ? context.headers
+            : { ...context.headers, [RESUME_HEADER]: context.lastEventId }
+        const socket = socketFactory(endpoint, { headers, protocols })
         // Browser sockets default to `blob`; binary frames must arrive as an ArrayBuffer to decode.
         socket.binaryType = "arraybuffer"
 
@@ -124,7 +140,7 @@ export function createWsTransport(options: WsTransportOptions): StreamTransportF
             return
           }
           try {
-            context.onFrame({ type: "message", data: decodeData(event.data) })
+            context.onFrame(readFrame(decode, decodeData(event.data)))
           } catch (cause) {
             finish(() => {
               closeQuietly(socket)
@@ -195,8 +211,16 @@ function startHeartbeat(
   return () => canceller.abort()
 }
 
+function readFrame(decode: WsFrameDecoder, message: string): StreamFrame {
+  try {
+    return decode(message)
+  } catch (cause) {
+    throw ChannelError.protocol("undecodable socket frame", { cause })
+  }
+}
+
 /**
- * Decode a text or binary frame to the string the event router parses. Anything else (e.g. a `Blob`
+ * Decode a text or binary frame to the string the frame decoder reads. Anything else (e.g. a `Blob`
  * from a socket that ignored `binaryType = "arraybuffer"`) is a protocol failure — never a lossy
  * `String()` coercion that would corrupt the frame into `"[object Blob]"`.
  */

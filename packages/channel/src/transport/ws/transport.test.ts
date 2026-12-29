@@ -2,8 +2,16 @@ import type { AuthHeaders, StreamFrame, StreamTransportContext } from "@plainwor
 import { flushMicrotasks, manualDelay } from "@plainworks/testkit"
 import { describe, expect, test } from "vitest"
 import { ChannelError } from "../../errors"
+import { createChannel } from "../../lifecycle/channel"
 import { SOCKET_OPEN, type WebSocketConnectInit, type WebSocketLike } from "./socket"
-import { createWsTransport } from "./transport"
+import { createWsTransport as createTransport, type WsTransportOptions } from "./transport"
+
+const messageFrame = (data: string): StreamFrame => ({ type: "message", data })
+
+// Most tests care about socket wiring, not framing, so they read each message as a `message` frame.
+const createWsTransport = (
+  options: Omit<WsTransportOptions, "decode"> & Partial<Pick<WsTransportOptions, "decode">>,
+) => createTransport({ decode: messageFrame, ...options })
 
 /** A drivable fake socket capturing the transport's wiring and letting a test emit lifecycle events. */
 class FakeSocket implements WebSocketLike {
@@ -383,5 +391,66 @@ describe("createWsTransport", () => {
     expect(socket?.sent).toEqual(["ping"])
     socket?.end(true)
     await done
+  })
+})
+
+describe("a channel over WebSocket", () => {
+  test("the decoder's controls open the boundary and its ids resume the stream", async () => {
+    const delay = manualDelay()
+    const sockets: FakeSocket[] = []
+    const channel = createChannel({
+      transport: createWsTransport({
+        url: "wss://example.test/ws",
+        decode: (message) => JSON.parse(message) as StreamFrame,
+        socketFactory: (url, init) => {
+          const socket = new FakeSocket(url, init)
+          sockets.push(socket)
+          return socket
+        },
+      }),
+      delay: delay.delay,
+      backoff: { baseMs: 10, maxMs: 10, factor: 1, jitter: "none" },
+    })
+    channel.onAny((frame) => channel.acknowledge(frame))
+    channel.connect()
+    await flushMicrotasks()
+    const epoch = "0".repeat(32)
+    sockets[0]?.open()
+    sockets[0]?.message(
+      JSON.stringify({
+        type: "connected",
+        data: JSON.stringify({ epoch, cursor: `${epoch}:1` }),
+      }),
+    )
+    expect(channel.ready).toBe(true)
+    sockets[0]?.message(JSON.stringify({ type: "changed", data: "{}", id: `${epoch}:2` }))
+    sockets[0]?.end(false)
+    await flushMicrotasks()
+    delay.fireWhere((ms) => ms === 10)
+    await flushMicrotasks()
+
+    expect(sockets[1]?.init.headers["Last-Event-ID"]).toBe(`${epoch}:2`)
+    channel.close()
+  })
+
+  test("a message the decoder rejects fails the connection as a protocol error", async () => {
+    const h = collect()
+    let socket: FakeSocket | undefined
+    const done = createWsTransport({
+      url: "wss://example.test/ws",
+      decode: () => {
+        throw new SyntaxError("not a frame")
+      },
+      socketFactory: (url, init) => {
+        socket = new FakeSocket(url, init)
+        return socket
+      },
+    })().open(h.context)
+    await flushMicrotasks()
+    socket?.open()
+    socket?.message("garbage")
+
+    await expect(done).rejects.toMatchObject({ kind: "channel/protocol" })
+    expect(socket?.closed).toBeDefined()
   })
 })

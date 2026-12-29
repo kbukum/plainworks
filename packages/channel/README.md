@@ -84,11 +84,16 @@ createSseTransport({ url: "https://api.example.com/stream", maxBufferChars: 1_04
 
 ### WebSocket — `createWsTransport`
 
-Reconnect-aware WS with an app-level keep-alive ping driven by the injected `delay` seam. The ping keeps NATs and proxies from dropping an idle connection, but it does **not** detect a dead peer on its own — for liveness, configure `idleTimeoutMs` on the channel so a silent stream (no frames, including pongs) is aborted and reconnected. The socket constructor is an injected `WebSocketFactory` (`socketFactory`) defaulting to `globalThis.WebSocket`. Because a browser `WebSocket` cannot set request headers, the factory receives the resolved auth headers and a header-capable host socket (e.g. Node `ws`) forwards them; the default browser factory refuses an attempt that carries headers rather than silently dropping credentials.
+Reconnect-aware WS with an app-level keep-alive ping driven by the injected `delay` seam. The ping keeps NATs and proxies from dropping an idle connection, but it does **not** detect a dead peer on its own — for liveness, configure `idleTimeoutMs` on the channel so a silent stream (no frames, including pongs) is aborted and reconnected.
+
+WebSocket has no standard framing, so `decode` is required: it reads each message into a `StreamFrame` with the server's `type` (including the `connected`, `reset` and `failure` controls), `data`, and `id` to resume from. A message it rejects fails the connection as a protocol error. The message is untrusted, so validate it.
+
+The socket constructor is an injected `WebSocketFactory` (`socketFactory`) defaulting to `globalThis.WebSocket`. The factory receives the resolved auth headers and `Last-Event-ID`, and a header-capable host socket (e.g. Node `ws`) forwards them. A browser `WebSocket` cannot set headers, so the default factory refuses credential headers rather than silently dropping them, and it cannot resume: each reconnect is a new subscription, which the server's `connected` boundary announces.
 
 ```ts
 createWsTransport({
   url: async () => `wss://api.example.com/stream`, // re-resolved per attempt (endpoint rotation) — never a credential
+  decode: readServerFrame, // your validation of the server's envelope
   heartbeat: { intervalMs: 15_000 },
 })
 ```

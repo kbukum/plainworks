@@ -8,6 +8,7 @@ export {
   type WebSocketConnectInit,
   type WebSocketFactory,
   type WebSocketLike,
+  type WsFrameDecoder,
   type WsHeartbeat,
   type WsTransportOptions,
 } from "./ws"

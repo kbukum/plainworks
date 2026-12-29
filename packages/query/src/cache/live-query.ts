@@ -171,6 +171,12 @@ export function createLiveQuery<Value>(
     publish("refreshing")
     void recover()
   }
+  // A new finite cycle, after a failed one or on request.
+  const restart = (): void => {
+    attempts = 0
+    exhausted = false
+    error = undefined
+  }
   const unsubscribe = client.getQueryCache().subscribe((event) => {
     if (
       !marking &&
@@ -185,8 +191,10 @@ export function createLiveQuery<Value>(
       // Every connection is a fresh subscription. Controls carry no resume cursor, so a reconnect
       // after the snapshot settled cannot replay offline changes — reconcile by refetching instead
       // of trusting stale data. In-flight recovery discards pre-boundary snapshots and coalesces
-      // reconnects into a follow-up fetch without resetting the bounded budget.
+      // reconnects into a follow-up fetch without resetting the bounded budget. A reconnect after a
+      // failed cycle starts a new one.
       if (signal.aborted) return
+      if (exhausted) restart()
       started = true
       invalidate()
     },
@@ -201,10 +209,8 @@ export function createLiveQuery<Value>(
     },
     refresh(): void {
       if (running || owner.signal.aborted) return
+      restart()
       started = true
-      attempts = 0
-      exhausted = false
-      error = undefined
       invalidate()
     },
     close(): void {

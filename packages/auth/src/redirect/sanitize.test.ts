@@ -1,7 +1,23 @@
+import * as fc from "fast-check"
 import { describe, expect, test } from "vitest"
 import { sanitizeReturnTo } from "./sanitize"
 
 describe("sanitizeReturnTo", () => {
+  test("never yields a target a browser resolves off-origin", () => {
+    const part = fc.constantFrom("/", "\\", "@", ":", ".", "%2F", "evil.test", "\t", "\n", " ", "?")
+    const candidate = fc.oneof(
+      fc.string({ unit: "binary" }),
+      fc.array(part, { maxLength: 8 }).map((parts) => parts.join("")),
+    )
+    fc.assert(
+      fc.property(candidate, (value) => {
+        const target = sanitizeReturnTo(value)
+        expect(target.startsWith("/")).toBe(true)
+        expect(new URL(target, "https://app.example").origin).toBe("https://app.example")
+      }),
+      { seed: 1, numRuns: 2000 },
+    )
+  })
   test("accepts a path-absolute same-origin reference verbatim", () => {
     expect(sanitizeReturnTo("/dashboard")).toBe("/dashboard")
     expect(sanitizeReturnTo("/tasks?page=2#top")).toBe("/tasks?page=2#top")

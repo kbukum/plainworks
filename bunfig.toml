@@ -1,0 +1,4 @@
+[install]
+# Refuse versions published less than 7 days ago, so a hijacked release is caught before it lands.
+# Versions already in bun.lock are unaffected.
+minimumReleaseAge = 604800

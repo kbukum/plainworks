@@ -1,3 +1,4 @@
+<!-- markdownlint-disable MD041 -->
 ## Description
 
 <!-- A clear, concise description of what this PR changes. -->
@@ -43,7 +44,7 @@
 
 <!-- Optional: paste scoped output, e.g. `bun run verify --filter=@plainworks/<name>` -->
 
-```
+```text
 $ bun run verify --filter=@plainworks/<name>
 ...
 ```

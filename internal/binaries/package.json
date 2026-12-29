@@ -1,0 +1,21 @@
+{
+  "name": "@plainworks/binaries",
+  "version": "0.0.0",
+  "description": "Pinned external CI binaries (actionlint, gitleaks, lychee, zizmor), verified by checksum",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "plainworks-binaries": "./src/cli.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@plainworks/vitest-config": "workspace:*",
+    "@types/node": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

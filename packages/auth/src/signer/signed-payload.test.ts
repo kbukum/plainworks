@@ -1,4 +1,5 @@
 import { base64urlEncode } from "@plainworks/std/encoding"
+import * as fc from "fast-check"
 import { describe, expect, it } from "vitest"
 import { hmacSessionSigner } from "../server/hmac-signer"
 import { signPayload, verifyPayload } from "./signed-payload"
@@ -40,5 +41,30 @@ describe("verifyPayload", () => {
 
   it("rejects an authenticated payload that is not decodable JSON", async () => {
     expect(await verifyPayload(signer, await signRaw("not json{"))).toBeUndefined()
+  })
+
+  it("never accepts a signed token after any single character changes", async () => {
+    const token = await signPayload(signer, { subject: "ada", scopes: ["read"] })
+    await fc.assert(
+      fc.asyncProperty(
+        fc.nat(token.length - 1),
+        fc.string({ unit: "binary", minLength: 1, maxLength: 1 }),
+        async (index, char) => {
+          fc.pre(token[index] !== char)
+          const tampered = `${token.slice(0, index)}${char}${token.slice(index + 1)}`
+          expect(await verifyPayload(signer, tampered)).toBeUndefined()
+        },
+      ),
+      { seed: 1, numRuns: 500 },
+    )
+  })
+
+  it("rejects arbitrary input without throwing", async () => {
+    await fc.assert(
+      fc.asyncProperty(fc.string({ unit: "binary" }), async (input) => {
+        expect(await verifyPayload(signer, input)).toBeUndefined()
+      }),
+      { seed: 1, numRuns: 500 },
+    )
   })
 })

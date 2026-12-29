@@ -10,3 +10,5 @@ Dev-only, never published. `@plainworks/vitest-config` supplies the shared Vites
 | `appTestConfig({ include? })` | Apps and `internal/integration`. It also runs in `node`, collects the same test globs, resolves built `dist` package surfaces, and does not enforce the package coverage floor. |
 
 A workspace overrides only what it needs, and each override gets a short comment. Security-load-bearing packages such as `auth` raise the coverage threshold; no workspace can lower the shared 80% floor.
+
+Both presets clear git's repository variables (`git rev-parse --local-env-vars`) from every test process, so tests run by a git hook cannot write to the repository being pushed.

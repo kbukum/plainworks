@@ -3,15 +3,18 @@
   "extends": ["//"],
   "tasks": {
     // The build regenerates `src/versions.json` from the root catalog and every package version,
-    // then ejects `apps/next-host` into `examples/`. Those files live outside this package, so they
-    // are listed here. The app exclusions mirror what the eject skips (`src/eject/config.ts`).
+    // then ejects `apps/next-host` into `examples/` with the starter tooling. Those files live
+    // outside this package, so they are listed here. The app exclusions mirror what the eject skips
+    // (`src/eject/config.ts`). The starter's Markdown ships, so only the README is excluded.
     "build": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        "!**/*.md",
+        "!*.md",
         "!src/versions.json",
         "$TURBO_ROOT$/package.json",
         "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/.github/hooks/**",
+        "$TURBO_ROOT$/.claude/settings.json",
         "$TURBO_ROOT$/apps/next-host/**",
         "!$TURBO_ROOT$/apps/next-host/**/node_modules/**",
         "!$TURBO_ROOT$/apps/next-host/**/dist/**",
@@ -28,13 +31,17 @@
       ],
       "outputs": ["dist/**", "examples/**", "src/versions.json"]
     },
-    // `versions.test.ts` re-derives the pinned maps from the same root manifests to catch drift.
+    // `versions.test.ts` re-derives the pinned maps from the same root manifests to catch drift, and
+    // `starter.test.ts` compares the starter with the repository's guard and tool pins.
     "test": {
       "inputs": [
         "$TURBO_DEFAULT$",
-        "!**/*.md",
+        "!*.md",
         "$TURBO_ROOT$/package.json",
-        "$TURBO_ROOT$/packages/*/package.json"
+        "$TURBO_ROOT$/packages/*/package.json",
+        "$TURBO_ROOT$/.github/hooks/**",
+        "$TURBO_ROOT$/.claude/settings.json",
+        "$TURBO_ROOT$/internal/binaries/src/pins.ts"
       ]
     }
   }

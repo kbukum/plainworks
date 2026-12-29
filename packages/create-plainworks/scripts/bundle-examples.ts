@@ -10,6 +10,8 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { bundleExample } from "../src/eject/bundle"
 import { EXAMPLE_SOURCE_APPS } from "../src/eject/config"
+import { addStarterTooling } from "../src/eject/starter"
+import { PLAINWORKS_VERSIONS } from "../src/versions"
 
 const packageDir = dirname(dirname(fileURLToPath(import.meta.url)))
 const repoRoot = dirname(dirname(packageDir))
@@ -20,5 +22,6 @@ for (const [host, app] of Object.entries(EXAMPLE_SOURCE_APPS)) {
   const appDir = join(appsDir, app)
   const destDir = join(examplesDir, host)
   bundleExample({ appDir, destDir, repoRoot })
+  addStarterTooling({ repoRoot, destDir, kitPackages: Object.keys(PLAINWORKS_VERSIONS) })
   process.stdout.write(`ejected apps/${app} -> examples/${host}\n`)
 }

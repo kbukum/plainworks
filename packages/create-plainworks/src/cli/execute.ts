@@ -15,13 +15,21 @@ import {
   type PackageManager,
 } from "../scaffold/finalize"
 import { generateProject } from "../scaffold/generate"
+import { withoutRepositoryEnv } from "../scaffold/repository-env"
 import { CATALOG_VERSIONS, PLAINWORKS_VERSIONS } from "../versions"
 import { type PromptFn, parseScaffoldArgs, resolveOptions, type ScaffoldOptions } from "./options"
 import { readlinePrompt } from "./prompt"
 
-/** The default terminal command runner. Spawns synchronously with inherited stdio. */
+/**
+ * The default terminal command runner. Spawns synchronously with inherited stdio, in `cwd` even
+ * when a git hook's variables point elsewhere.
+ */
 export const defaultCommandRunner: CommandRunner = (command, args, cwd) => {
-  execFileSync(command, [...args], { cwd, stdio: "inherit" })
+  execFileSync(command, [...args], {
+    cwd,
+    env: withoutRepositoryEnv(process.env),
+    stdio: "inherit",
+  })
 }
 
 /** Determine the default examples template directory, whether running compiled or from source. */
@@ -105,6 +113,7 @@ export async function executeScaffold(
       templateDir: exampleDir,
       plainworksVersions: PLAINWORKS_VERSIONS,
       catalogVersions: CATALOG_VERSIONS,
+      packageManager,
     })
     if (resolved.install) installDependencies(resolved.targetDir, packageManager, runner)
     if (resolved.git) initGit(resolved.targetDir, runner)

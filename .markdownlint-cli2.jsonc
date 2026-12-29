@@ -1,0 +1,12 @@
+// Markdown rules for `bun run check-markdown`. Prose is never hard-wrapped, so line length is off.
+{
+  "globs": ["**/*.md"],
+  "gitignore": true,
+  "config": {
+    "MD013": false,
+    // Table pipe alignment is cosmetic and compact delimiter rows are used throughout.
+    "MD060": false,
+    // The README's light and dark hero image and keyboard keys need these elements.
+    "MD033": { "allowed_elements": ["picture", "source", "img", "kbd"] }
+  }
+}

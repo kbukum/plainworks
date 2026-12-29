@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url"
 import type { ViteUserConfig } from "vitest/config"
 import { type CoverageOptions, coverageConfig } from "./coverage.ts"
 import { sourceConditions } from "./source.ts"
@@ -21,6 +22,9 @@ const SOURCE_TESTS = ["src/**/*.test.ts", "src/**/*.test.tsx"]
 // deterministic, so the longer limit only guards against a hang; it never hides a failure.
 const TEST_TIMEOUT_MS = 15_000
 
+// Every test process starts without a git hook's repository variables.
+const SETUP_FILES = [fileURLToPath(new URL("./repository-env.setup.ts", import.meta.url))]
+
 /**
  * The Vitest config for a package or internal tool. Tests import `@plainworks/*` from source, so
  * they need no build first, and coverage holds the shared floor. Tests run in `node`: the
@@ -35,6 +39,7 @@ export function testConfig(options: TestOptions = {}): ViteUserConfig {
     test: {
       environment: "node",
       testTimeout: TEST_TIMEOUT_MS,
+      setupFiles: [...SETUP_FILES],
       include: [...SOURCE_TESTS, ...(options.include ?? [])],
       coverage: coverageConfig(options.coverage),
     },
@@ -51,6 +56,7 @@ export function appTestConfig(options: AppTestOptions = {}): ViteUserConfig {
     test: {
       environment: "node",
       testTimeout: TEST_TIMEOUT_MS,
+      setupFiles: [...SETUP_FILES],
       include: [...SOURCE_TESTS, ...(options.include ?? [])],
     },
   }

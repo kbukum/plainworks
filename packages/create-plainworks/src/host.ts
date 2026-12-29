@@ -88,6 +88,12 @@ The app starts on the public overview (\`/\`). **Demo sign-in** routes through t
 - \`build\` — Build the production application
 - \`start\` — Start the production server
 
+## Security and agent tooling
+
+- \`.github/workflows/ci.yml\` installs from the lockfile, typechecks, builds, audits dependencies, and scans the history for secrets.
+- \`.github/dependabot.yml\` and \`bunfig.toml\` wait a week before taking new releases.
+- \`.github/hooks/guard.py\` stops AI agents from force-pushing or bypassing hooks, and asks before publishing. Copilot and Claude Code both load it.
+
 ## Configuration
 
 | Variable | Purpose |

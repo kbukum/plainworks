@@ -278,6 +278,7 @@ try {
   run("bun", ["run", "build"], appDir)
   await bootAndProbe(appDir)
   run("bun", ["run", "e2e"], appDir)
+  run("python3", [".github/hooks/test_guard.py"], appDir)
 
   process.stdout.write(
     "\ncreate-plainworks smoke: generated app typechecked, built, booted, and passed its e2e ✓\n",

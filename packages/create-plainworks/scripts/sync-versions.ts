@@ -10,6 +10,7 @@ import { execFileSync } from "node:child_process"
 import { readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { withoutRepositoryEnv } from "../src/scaffold/repository-env"
 
 interface Manifest {
   readonly name?: unknown
@@ -45,6 +46,7 @@ function isVersionMap(value: unknown): value is VersionMap {
 function trackedPackageManifests(): readonly string[] {
   const tracked = execFileSync("git", ["ls-files", "packages/*/package.json"], {
     cwd: repoRoot,
+    env: withoutRepositoryEnv(process.env),
     encoding: "utf8",
   })
   return tracked.split("\n").filter((line) => line.length > 0)

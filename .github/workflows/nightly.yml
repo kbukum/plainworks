@@ -25,14 +25,48 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup
-        uses: ./.github/actions/setup
+        uses: $/.github/actions/setup
         with:
           node-version: "24"
 
       - name: Scaffold a generated app on the latest versions and run its own gates
         run: bun run --filter create-plainworks smoke --latest
+
+  # Mutates the security-relevant modules to find tests that pass no matter what the code does.
+  # Informational: a surviving mutant never blocks a PR.
+  mutation:
+    name: mutation testing (security modules)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: $/.github/actions/setup
+        with:
+          node-version: "24"
+
+      - name: Build the mutated packages' dependencies
+        run: bunx turbo run build --filter=@plainworks/std^... --filter=@plainworks/auth^... --filter=@plainworks/markdown^...
+
+      - name: Run Stryker
+        run: bun run test:mutation
+
+      - name: Upload mutation reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mutation-reports
+          path: packages/*/reports/mutation/
+          retention-days: 14
+          if-no-files-found: ignore
 
   themes:
     name: showcase themes matrix
@@ -41,9 +75,11 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup
-        uses: ./.github/actions/setup
+        uses: $/.github/actions/setup
 
       - name: Install Chromium
         working-directory: apps/showcase

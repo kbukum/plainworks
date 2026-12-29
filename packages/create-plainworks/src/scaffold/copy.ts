@@ -14,6 +14,7 @@ const SKIP_DIRECTORIES = new Set(["node_modules", "dist", "coverage", ".turbo", 
 const RESTORED_MARKERS: Readonly<Record<string, string>> = {
   _gitignore: ".gitignore",
   _npmrc: ".npmrc",
+  "_bunfig.toml": "bunfig.toml",
 }
 
 /**

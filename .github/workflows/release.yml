@@ -6,8 +6,9 @@ name: Release
 # token. `bun publish` cannot emit provenance or use OIDC yet (oven-sh/bun#24855), and only Bun
 # rewrites `catalog:` / `workspace:*` protocols, so this workflow uses the supported hybrid:
 # `bun pm pack` resolves the protocols into a tarball, then `npm publish <tarball> --provenance`
-# performs the attested publish. Trigger manually after the version-bump PR (see the `release`
-# skill) has merged to `main`.
+# performs the attested publish. Packing and publishing run in separate jobs, so no dependency code
+# ever runs in the job that can mint a publish token. Trigger manually after the version-bump PR
+# (see the `release` skill) has merged to `main`.
 on:
   workflow_dispatch:
     inputs:
@@ -24,32 +25,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: publish (provenance)
+  pack:
+    name: verify and pack
     runs-on: ubuntu-latest
-    # Release is main-only: a manual dispatch can select any ref, so guard the publish path to the
-    # branch the `release` skill documents — a feature branch must never reach trusted publishing.
-    # `release` is the protected environment where the maintainer gates and reviews the deployment.
+    timeout-minutes: 30
+    # A manual dispatch can select any ref; a feature branch must never reach publishing.
     if: github.ref == 'refs/heads/main'
-    environment: release
-    permissions:
-      contents: read
-      # Required for npm trusted publishing (OIDC) and provenance attestation.
-      id-token: write
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The secret scan reads the whole history.
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup
-        uses: ./.github/actions/setup
+        uses: $/.github/actions/setup
         with:
           node-version: "24"
-          registry-url: "https://registry.npmjs.org"
-
-      # Provenance and OIDC trusted publishing require npm >= 11.5.1. Pin an exact, reviewed version
-      # rather than `@latest`, so the release path can't pick up an unvetted npm at dispatch time.
-      - name: Ensure npm supports provenance
-        run: npm install --global npm@11.5.1
 
       # Re-prove every Definition-of-Done gate before publishing. A manual dispatch could target a
       # `main` commit that never passed CI, so the publish path runs `verify` itself instead of
@@ -58,22 +51,21 @@ jobs:
       - name: Verify (every Definition-of-Done gate)
         run: bun run verify --verbose
 
-      # Prove the derived publish set matches the publishable workspaces before touching the
-      # registry, so a bug in the derivation fails the run instead of silently publishing the wrong
-      # set. This is the guard against the fixed-list regression returning.
+      # Prove the derived publish set matches the publishable workspaces before packing, so a bug
+      # in the derivation fails the run instead of silently publishing the wrong set.
       - name: Verify publish set derivation
         run: bunx plainworks-release publish-set --check
 
-      # Publish in dependency order derived from the workspace graph (`plainworks-release
+      # Pack in dependency order derived from the workspace graph (`plainworks-release
       # publish-set`), never a hand-maintained list, so a new package is published with no workflow
-      # edit. Each package is packed by `plainworks-release pack` (resolving `catalog:` /
-      # `workspace:*` and applying `publishConfig`) then published by npm with provenance. Versions already on the registry are skipped so re-runs are idempotent,
-      # and a prerelease version never goes out under the `latest` tag.
-      - name: Publish with provenance
+      # edit. `plainworks-release pack` resolves `catalog:` / `workspace:*` and applies
+      # `publishConfig`. A prerelease version never goes out under the `latest` tag.
+      - name: Pack in publish order
         env:
           DIST_TAG: ${{ inputs.dist-tag }}
         run: |
           set -euo pipefail
+          mkdir release-tarballs
           while IFS= read -r dir; do
             [ -n "$dir" ] || continue
             name="$(node -p "require('./$dir/package.json').name")"
@@ -82,11 +74,59 @@ jobs:
               echo "::error::$name@$version is a prerelease; publish it under a prerelease tag."
               exit 1
             fi
+            tarball="$(bunx plainworks-release pack "$dir" --destination "$PWD/release-tarballs" | tail -n1)"
+            echo "$name $version $(basename "$tarball")" >> release-tarballs/publish-order.txt
+          done < <(bunx plainworks-release publish-set)
+
+      - name: Upload tarballs
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-tarballs
+          path: release-tarballs/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    name: publish (provenance)
+    needs: pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # `release` is the protected environment where the maintainer gates and reviews the deployment.
+    environment: release
+    permissions:
+      contents: read
+      # Required for npm trusted publishing (OIDC) and provenance attestation.
+      id-token: write
+    steps:
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+
+      # Trusted publishing needs npm >= 11.5.1, which Node 24 ships.
+      - name: Check npm supports trusted publishing
+        run: |
+          npm --version | awk -F. '$1 > 11 || ($1 == 11 && ($2 > 5 || ($2 == 5 && $3 >= 1))) { ok = 1 } END { exit !ok }'
+
+      - name: Download tarballs
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-tarballs
+          path: release-tarballs
+
+      # Versions already on the registry are skipped, so re-runs are idempotent.
+      - name: Publish with provenance
+        env:
+          DIST_TAG: ${{ inputs.dist-tag }}
+        run: |
+          set -euo pipefail
+          while read -r name version tarball; do
             if npm view "$name@$version" version >/dev/null 2>&1; then
               echo "Skipping $name@$version — already published."
               continue
             fi
             echo "Publishing $name@$version…"
-            tarball="$(bunx plainworks-release pack "$dir" | tail -n1)"
-            npm publish "$tarball" --provenance --access public --tag "$DIST_TAG"
-          done < <(bunx plainworks-release publish-set)
+            npm publish "./release-tarballs/$tarball" --provenance --access public --tag "$DIST_TAG"
+          done < release-tarballs/publish-order.txt

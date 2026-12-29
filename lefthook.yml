@@ -1,0 +1,28 @@
+# Git hooks, installed with `bun run setup-hooks`. Fast checks and the secret scan run on commit;
+# every Definition-of-Done gate runs on push.
+#
+# Git exports variables to hooks that pin every child git to this repository
+# (`git rev-parse --local-env-vars`), so a test's `git init` would rewrite it. Each job clears them.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: secrets
+      # Keeps the index: the staged scan must read the one git is committing.
+      run: unset $(git rev-parse --local-env-vars | grep -v '^GIT_INDEX_FILE$') && bun run plainworks-binaries gitleaks git --pre-commit --staged --redact --no-banner
+    - name: biome
+      glob: "*.{js,jsx,mjs,cjs,ts,tsx,json,jsonc,css}"
+      run: unset $(git rev-parse --local-env-vars) && bun run biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+    - name: markdown
+      glob: "*.md"
+      run: unset $(git rev-parse --local-env-vars) && bun run markdownlint-cli2 --no-globs {staged_files}
+    - name: workflows
+      glob: "*.{yml,yaml}"
+      run: unset $(git rev-parse --local-env-vars) && bun run check-workflows
+    - name: guard
+      glob: ".github/hooks/*.py"
+      run: unset $(git rev-parse --local-env-vars) && bun run check-guard
+
+pre-push:
+  jobs:
+    - name: verify
+      run: unset $(git rev-parse --local-env-vars) && bun run verify

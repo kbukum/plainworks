@@ -1,0 +1,20 @@
+# gitleaks rules for `bun run check-secrets` and the Git hooks: the default rules, minus findings that
+# are public revision ids rather than credentials.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Buf module revisions are public content ids."
+condition = "AND"
+paths = ['''^packages/connect/buf\.gen\.yaml$''']
+regexTarget = "line"
+regexes = ['''module: buf\.build/googleapis/googleapis:[0-9a-f]{32}\b''']
+
+[[allowlists]]
+description = "A deleted test fixture pinned a public Git revision of the auth host."
+condition = "AND"
+commits = [
+  "861d3fee7e16aa3d662757a58a06a4ab859358fc",
+  "a41438e920692a17999872ffff420eb85bb92f05",
+]
+paths = ['''^internal/integration/src/system/auth-host\.ts$''']

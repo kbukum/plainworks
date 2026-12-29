@@ -1,3 +1,4 @@
+import * as fc from "fast-check"
 import { expect, test } from "vitest"
 import { parseRfc3339 } from "./rfc3339"
 
@@ -24,4 +25,25 @@ test("RFC3339 validates calendar dates rather than normalizing invalid dates", (
     "x".repeat(129),
   ])
     expect(parseRfc3339(value)).toBeUndefined()
+})
+
+test("RFC3339 reads every ISO timestamp as Date does and never returns a non-finite number", () => {
+  const date = fc.date({
+    min: new Date("0000-01-01T00:00:00Z"),
+    max: new Date("9999-12-31T23:59:59.999Z"),
+    noInvalidDate: true,
+  })
+  fc.assert(
+    fc.property(date, (value) => {
+      expect(parseRfc3339(value.toISOString())).toBe(value.getTime())
+    }),
+    { seed: 1, numRuns: 500 },
+  )
+  fc.assert(
+    fc.property(fc.string({ unit: "binary" }), (value) => {
+      const parsed = parseRfc3339(value)
+      expect(parsed === undefined || Number.isFinite(parsed)).toBe(true)
+    }),
+    { seed: 1, numRuns: 1000 },
+  )
 })

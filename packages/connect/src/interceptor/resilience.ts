@@ -11,6 +11,7 @@ import {
   AbortError,
   combineSignals,
   type Delay,
+  RetryBudgetError,
   type RetryDeps,
   RetryError,
   type RetryPolicy,
@@ -34,11 +35,13 @@ export type ConnectRetryPolicy = Omit<RetryPolicy, "idempotent">
 
 /** Options for {@link resilienceInterceptor}. */
 export interface ConnectResilienceOptions {
-  /**
-   * Unary per-attempt deadline in ms. For streams, bounds header arrival, gaps between consumed
-   * messages (including the first pull), and the separate cleanup wait.
-   */
+  /** Unary per-attempt deadline in ms. */
   readonly timeoutMs: number
+  /**
+   * For streams, bounds header arrival, gaps between consumed messages (including the first pull),
+   * and the separate cleanup wait. Defaults to `timeoutMs`.
+   */
+  readonly streamTimeoutMs?: number
   /** Retry policy; when omitted, each call makes a single (still timeout-bounded) attempt. */
   readonly retry?: ConnectRetryPolicy
   /** Injectable delay for deterministic timeout/backoff tests; defaults to the host timer. */
@@ -64,12 +67,12 @@ export interface ConnectResilienceOptions {
  * the outer transport boundary can expose the shared RpcError contract.
  */
 export function resilienceInterceptor(options: ConnectResilienceOptions): Interceptor {
-  const { timeoutMs, retry, delay, random, failures } = options
+  const { timeoutMs, streamTimeoutMs = timeoutMs, retry, delay, random, failures } = options
   return (next) => async (request) => {
     const callerSignal: WebAbortSignal | undefined = request.signal
 
     if (request.stream) {
-      return streamWithIdleTimeout(request, next, timeoutMs, callerSignal, delay)
+      return streamWithIdleTimeout(request, next, streamTimeoutMs, callerSignal, delay)
     }
 
     const attempt = (signal: WebAbortSignal | undefined) => {
@@ -259,7 +262,7 @@ function toConnectError(error: unknown): unknown {
   if (error instanceof RetryError) {
     return toConnectError(error.cause)
   }
-  if (error instanceof TimeoutError) {
+  if (error instanceof TimeoutError || error instanceof RetryBudgetError) {
     return new ConnectError(error.message, Code.DeadlineExceeded, undefined, undefined, error)
   }
   if (error instanceof AbortError) {

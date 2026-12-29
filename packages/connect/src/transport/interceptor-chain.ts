@@ -19,6 +19,8 @@ export interface InterceptorChainOptions {
   readonly protectedSession?: ProtectedSession
   /** Per-attempt timeout in ms applied by the resilience interceptor. */
   readonly timeoutMs: number
+  /** Stream header and idle timeout in ms; defaults to `timeoutMs`. */
+  readonly streamTimeoutMs?: number
   /** Idempotent-only retry policy; omit for a single attempt. */
   readonly retry?: ConnectRetryPolicy
   /** Injectable delay for deterministic timeout/backoff tests. */
@@ -54,6 +56,7 @@ export function buildInterceptorChain(options: InterceptorChainOptions): Interce
   } = options
   const resilience = resilienceInterceptor({
     timeoutMs,
+    ...(options.streamTimeoutMs === undefined ? {} : { streamTimeoutMs: options.streamTimeoutMs }),
     ...(retry !== undefined ? { retry } : {}),
     ...(delay !== undefined ? { delay } : {}),
     ...(random !== undefined ? { random } : {}),

@@ -5,6 +5,7 @@ import { type RandomSource, systemRandom } from "@plainworks/std/random"
 import {
   combineSignals,
   type Delay,
+  RetryBudgetError,
   type RetryDeps,
   RetryError,
   type RetryPolicy,
@@ -44,6 +45,8 @@ import type { HttpResponse } from "./response"
 import { resolveRetryPolicy } from "./retry"
 
 const DEFAULT_TIMEOUT_MS = 30_000
+// Below the 30 s default retry budget, so a hung attempt leaves room to retry.
+const DEFAULT_RETRIED_TIMEOUT_MS = 10_000
 
 /** Construction options for {@link createHttpClient}. */
 export interface HttpClientOptions {
@@ -61,7 +64,7 @@ export interface HttpClientOptions {
   readonly interceptors?: readonly HttpInterceptor[]
   /** Body encode/decode seam; defaults to {@link jsonCodec}. */
   readonly codec?: BodyCodec
-  /** Per-attempt timeout in ms; defaults to 30s. */
+  /** Per-attempt timeout in ms; defaults to 30s, or 10s when `retry` is set. */
   readonly timeoutMs?: number
   /** Retry policy; when omitted, each request makes a single attempt. */
   readonly retry?: RetryPolicy
@@ -173,7 +176,11 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
     }
     const base: HttpRequest =
       body === undefined ? { method, url, headers } : { method, url, headers, body }
-    const timeoutMs = input.timeoutMs ?? options.timeoutMs ?? DEFAULT_TIMEOUT_MS
+    const retry = input.retry ?? options.retry
+    const timeoutMs =
+      input.timeoutMs ??
+      options.timeoutMs ??
+      (retry === undefined ? DEFAULT_TIMEOUT_MS : DEFAULT_RETRIED_TIMEOUT_MS)
 
     // The intended destination is the origin of the URL we built; an interceptor that rewrites the
     // URL across origins must not carry the injected credential to a different host.
@@ -259,7 +266,7 @@ export function createHttpClient(options: HttpClientOptions = {}): HttpClient {
       })
     }
 
-    const policy = resolveRetryPolicy(input.retry ?? options.retry, method, input.idempotent)
+    const policy = resolveRetryPolicy(retry, method, input.idempotent)
     if (policy === undefined) {
       return attempt(input.signal)
     }
@@ -294,9 +301,12 @@ async function validateBody(schema: StandardSchemaV1, decoded: unknown): Promise
  * Surface the underlying cause so a caller sees the actual last failure — its typed
  * {@link HttpError} discriminant (`http/status` | `http/network` | `http/timeout` | …), `status`,
  * and `category` — on an exhausted request, instead of a generic `std/retry-exhausted` error it
- * would have to unwrap by hand.
+ * would have to unwrap by hand. A spent retry budget is a request timeout.
  */
 function unwrapRetryError(error: unknown): unknown {
+  if (error instanceof RetryBudgetError) {
+    return HttpError.timeout({ cause: error })
+  }
   if (error instanceof RetryError && error.cause !== undefined) {
     return error.cause
   }

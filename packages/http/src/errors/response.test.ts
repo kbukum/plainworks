@@ -96,6 +96,23 @@ test.each([null, 42, {}])("an invalid problem type is operational: %j", async (t
   })
 })
 
+test("an empty problem body keeps the status, so a 401 stays terminal", async () => {
+  const error = await decodeResponseFailure(
+    new Response("", {
+      status: 401,
+      headers: { "content-type": "application/problem+json" },
+    }),
+    new AbortController().signal,
+    0,
+  )
+  expect(error).toMatchObject({
+    kind: "http/status",
+    status: 401,
+    code: "unauthenticated",
+    authentication: "unauthenticated",
+  })
+})
+
 test("an injected decoder reads the server's extension members", async () => {
   const error = await decodeResponseFailure(
     problemResponse(409, { title: "Conflict", reason: "LOCKED" }),

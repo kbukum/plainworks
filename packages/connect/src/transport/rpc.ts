@@ -11,6 +11,8 @@ import { buildInterceptorChain } from "./interceptor-chain"
 
 /** Default per-attempt timeout, matching `@plainworks/http`. */
 const DEFAULT_TIMEOUT_MS = 30_000
+// Below the 30 s default retry budget, so a hung unary attempt leaves room to retry.
+const DEFAULT_RETRIED_TIMEOUT_MS = 10_000
 
 /**
  * Browser-capable wire protocol.
@@ -45,10 +47,11 @@ export interface CreateConnectTransportOptions {
   readonly protectedSession?: ProtectedSession
   /**
    * Per-attempt timeout in ms — the C1 fix: every outbound call is bounded by a `std` deadline
-   * (rather than left unbounded). Defaults to 30s. For a unary call it is the per-attempt budget
-   * (each retry gets a fresh deadline); for a streaming call it is the **idle timeout** between
-   * messages, so a stalled stream is aborted rather than left open indefinitely. Distinct from
-   * Connect's own `defaultTimeoutMs`, because a `std`-owned budget is what a retry needs.
+   * (rather than left unbounded). For a unary call it is the per-attempt budget (each retry gets a
+   * fresh deadline), 30s by default or 10s when `retry` is set; for a streaming call it is the
+   * **idle timeout** between messages (30s by default), so a stalled stream is aborted rather than
+   * left open indefinitely. Distinct from Connect's own `defaultTimeoutMs`, because a `std`-owned
+   * budget is what a retry needs.
    */
   readonly timeoutMs?: number
   /**
@@ -97,7 +100,7 @@ export function createConnectRpcTransport(options: CreateConnectTransportOptions
     protocol = "connect",
     interceptors,
     authProvider,
-    timeoutMs = DEFAULT_TIMEOUT_MS,
+    timeoutMs: explicitTimeoutMs,
     retry,
     useBinaryFormat = false,
     fetch,
@@ -108,7 +111,9 @@ export function createConnectRpcTransport(options: CreateConnectTransportOptions
 
   const chain = buildInterceptorChain({
     baseUrl,
-    timeoutMs,
+    timeoutMs:
+      explicitTimeoutMs ?? (retry === undefined ? DEFAULT_TIMEOUT_MS : DEFAULT_RETRIED_TIMEOUT_MS),
+    streamTimeoutMs: explicitTimeoutMs ?? DEFAULT_TIMEOUT_MS,
     ...(interceptors !== undefined ? { interceptors } : {}),
     ...(authProvider !== undefined ? { authProvider } : {}),
     ...(options.protectedSession === undefined

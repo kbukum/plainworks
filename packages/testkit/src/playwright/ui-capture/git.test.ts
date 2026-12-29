@@ -1,6 +1,9 @@
-import { describe, expect, it } from "vitest"
+import { execFileSync } from "node:child_process"
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { join, resolve } from "node:path"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { UiCaptureError } from "./errors"
-import { changedFilesSince, type GitRunner, mergeBaseWith } from "./git"
+import { changedFilesSince, type GitRunner, mergeBaseWith, nodeGitRunner } from "./git"
 
 function fakeGit(answers: Record<string, string | Error>): GitRunner & { calls: string[] } {
   const calls: string[] = []
@@ -14,6 +17,31 @@ function fakeGit(answers: Record<string, string | Error>): GitRunner & { calls: 
   }
   return Object.assign(git, { calls })
 }
+
+describe("nodeGitRunner", () => {
+  let root: string | undefined
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    if (root !== undefined) rmSync(root, { recursive: true, force: true })
+  })
+
+  it("acts on its directory, not the repository a git hook points at", async () => {
+    mkdirSync(".turbo", { recursive: true })
+    root = mkdtempSync(resolve(".turbo", "git-hook-"))
+    const sentinel = join(root, "sentinel")
+    const other = join(root, "other")
+    execFileSync("git", ["init", "--quiet", sentinel])
+    execFileSync("git", ["init", "--quiet", other])
+    const config = join(sentinel, ".git", "config")
+    const before = readFileSync(config, "utf8")
+    vi.stubEnv("GIT_DIR", join(sentinel, ".git"))
+
+    await nodeGitRunner(["config", "user.name", "Test User"], { cwd: other })
+
+    expect(readFileSync(config, "utf8")).toBe(before)
+  })
+})
 
 describe("mergeBaseWith", () => {
   it("resolves the commit HEAD shares with the ref", async () => {

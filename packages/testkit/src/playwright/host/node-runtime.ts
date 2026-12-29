@@ -5,6 +5,7 @@ import type { Readable, Writable } from "node:stream"
 import { raceAbort, systemDelay } from "@plainworks/std/resilience"
 import { systemClock } from "@plainworks/std/time"
 import type { GateHostRuntime } from "./config"
+import { withoutRepositoryEnv } from "./repository-env"
 
 const OUTPUT_LIMIT = 65_536
 const GROUP_SETTLE_POLL_MS = 25
@@ -75,7 +76,7 @@ export const nodeGateHostRuntime: GateHostRuntime = {
     }
     const child = spawn(command, [...args], {
       cwd: options.cwd,
-      env: { ...process.env, ...options.env },
+      env: { ...withoutRepositoryEnv(process.env), ...options.env },
       stdio: ["ignore", "pipe", "pipe"],
       detached: true,
     })

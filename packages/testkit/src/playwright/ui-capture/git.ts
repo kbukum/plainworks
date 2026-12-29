@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process"
+import { withoutRepositoryEnv } from "../host/repository-env"
 import { UiCaptureError } from "./errors"
 
 /** Run `git` with `args` and resolve its standard output. Rejects when git exits non-zero. */
@@ -23,7 +24,7 @@ export const nodeGitRunner: GitRunner = (args, options = {}) =>
         maxBuffer: GIT_OUTPUT_LIMIT,
         timeout: GIT_TIMEOUT_MS,
         ...(options.signal === undefined ? {} : { signal: options.signal }),
-        env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+        env: { ...withoutRepositoryEnv(process.env), GIT_TERMINAL_PROMPT: "0" },
       },
       (error, stdout, stderr) => {
         if (error === null) resolve(stdout)

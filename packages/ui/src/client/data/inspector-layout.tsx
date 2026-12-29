@@ -52,7 +52,8 @@ export interface InspectorLayoutProps {
  * narrow screens it replaces the list until closed. The pane is not modal: the list stays usable,
  * and the open item is controlled so a host can keep it in the URL. Opening moves focus to the pane
  * heading, closing returns it to the row's `data-inspector-item` control, and inside the pane the
- * left and right arrow keys step through `items` while Escape closes.
+ * left and right arrow keys step through `items` (except in a text field or a region that scrolls
+ * sideways) while Escape closes.
  */
 export function InspectorLayout({
   list,
@@ -103,7 +104,7 @@ export function InspectorLayout({
       onOpenChange(null)
       return
     }
-    if (isEditable(event.target)) return
+    if (isEditable(event.target) || scrollsSideways(event.target, event.currentTarget)) return
     const target =
       event.key === "ArrowLeft" ? previousId : event.key === "ArrowRight" ? nextId : undefined
     if (target === undefined) return
@@ -174,6 +175,17 @@ export function InspectorLayout({
       ) : null}
     </div>
   )
+}
+
+// Left and right scroll a region that overflows sideways, such as a wide code block or table.
+function scrollsSideways(target: EventTarget, pane: Element): boolean {
+  let element = target instanceof Element ? target : null
+  while (element !== null && element !== pane) {
+    const { overflowX } = getComputedStyle(element)
+    if (element.scrollWidth > element.clientWidth && /auto|scroll/.test(overflowX)) return true
+    element = element.parentElement
+  }
+  return false
 }
 
 function isEditable(target: EventTarget): boolean {

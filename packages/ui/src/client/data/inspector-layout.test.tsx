@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { expectNoAxeViolations } from "@plainworks/testkit/client"
-import { cleanup, render, screen } from "@testing-library/react"
+import { act, cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { useState } from "react"
 import { afterEach, describe, expect, it } from "vitest"
@@ -35,6 +35,9 @@ function Harness({ initial = null }: { readonly initial?: string | null }) {
         <label>
           Note <input />
         </label>
+        <div data-testid="sample" style={{ overflowX: "auto" }}>
+          <a href="#sample">model.generate()</a>
+        </div>
       </InspectorLayout>
     </main>
   )
@@ -77,6 +80,22 @@ describe("InspectorLayout", () => {
     render(<Harness initial="gemma" />)
     await user.click(screen.getByRole("textbox", { name: "Note" }))
     await user.keyboard("{ArrowRight}")
+    expect(screen.getByRole("heading").textContent).toBe("gemma")
+  })
+
+  it("leaves arrow keys to a region that scrolls sideways", async () => {
+    const user = userEvent.setup()
+    render(<Harness initial="gemma" />)
+    const scroller = screen.getByTestId("sample")
+    // jsdom lays nothing out, so give the region content wider than its box.
+    Object.defineProperties(scroller, {
+      scrollWidth: { value: 400 },
+      clientWidth: { value: 200 },
+    })
+    act(() => screen.getByRole("link", { name: "model.generate()" }).focus())
+    await user.keyboard("{ArrowRight}")
+    expect(screen.getByRole("heading").textContent).toBe("gemma")
+    await user.keyboard("{ArrowLeft}")
     expect(screen.getByRole("heading").textContent).toBe("gemma")
   })
 

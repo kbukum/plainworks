@@ -25,6 +25,13 @@ import {
   withFilterField,
   withFilterOperator,
 } from "./filter-model"
+import {
+  type FilterRow,
+  type FilterSlot,
+  initialFilterRows,
+  isCompleteFilter,
+  reconcileFilterRows,
+} from "./filter-rows"
 
 /** User-facing strings for {@link FilterBar}; every field defaults through {@link defaultFilterBarLabels}. */
 export interface FilterBarLabels {
@@ -110,12 +117,12 @@ interface PendingFocus {
  * A controlled filter builder that emits the neutral `std/list` `ListFilter[]`. Each row picks a
  * field, an operator (constrained to what the field allows), and — unless the operator is a
  * presence check — a value, coerced to the correct discriminated filter shape. It reuses the
- * elements inputs downward. The emitted filter set is fully controlled: every edit derives from
- * `value` and reports the next set through `onChange`, so the same filter set keys a `std/list`
- * query and this UI. The only local state is a multi-line list editor's in-progress text buffer,
- * which resyncs whenever `value` changes from outside. A filter whose field is absent from `fields`
- * (a stale saved view) is preserved and shown as its own picker option rather than silently
- * rewritten to another field.
+ * elements inputs downward. The value is fully controlled and holds only filters that apply: a new
+ * row, or one whose value was cleared, is a local draft until it is complete, so an empty filter
+ * never reaches the query. Every applied edit derives from `value` and reports the next set through
+ * `onChange`, so the same filter set keys a `std/list` query and this UI. A filter whose field is
+ * absent from `fields` (a stale saved view) is preserved and shown as its own picker option rather
+ * than silently rewritten to another field.
  *
  * Rows adapt to the bar's own width (a `filter-bar` container), stacking controls full-width when
  * narrow. A polite status announces how many filters apply. Focus never falls to the page: adding
@@ -135,17 +142,11 @@ export function FilterBar({
     operators: { ...defaultFilterBarLabels.operators, ...labelOverrides?.operators },
   }
 
-  // Stable per-row identity so a row's local editor draft (see `ListValueEditor`) stays bound to
-  // its logical filter across a removal or reorder. Keying by array index would reuse a removed
-  // row's editor instance for the next row, leaking a stale draft. Our own edits keep a row's id; a
-  // length change from outside (a loaded/reset `value`) reissues ids so rows realign 1:1.
-  const nextRowId = useRef(0)
-  const [rowIds, setRowIds] = useState<readonly number[]>(() =>
-    value.map(() => nextRowId.current++),
-  )
-  if (rowIds.length !== value.length) {
-    setRowIds(value.map(() => nextRowId.current++))
-  }
+  // Rows stay bound to their logical filter, so a list editor's text buffer never moves to another
+  // row. Drafts live here; the value holds only what applies.
+  const [local, setLocal] = useState(() => initialFilterRows(value))
+  const { rows, state } = reconcileFilterRows(local, value)
+  if (state !== local) setLocal(state)
 
   // A focus request waits for the exact transition it requested. A parent can commit later, reject
   // it, or replace it with another controlled value; only the accepted transition moves focus.
@@ -162,14 +163,11 @@ export function FilterBar({
     const { target: requestedTarget } = pendingFocus
     let target: HTMLElement | null | undefined =
       requestedTarget === "bar" ? bar.current : addButton.current
-    if (typeof requestedTarget === "number") {
-      const rowId = rowIds[requestedTarget]
-      target = rowId === undefined ? undefined : fieldPickers.current.get(rowId)
-    }
+    if (typeof requestedTarget === "number") target = fieldPickers.current.get(requestedTarget)
     if (target === null || target === undefined) return
     target.focus()
     setPendingFocus(null)
-  }, [pendingFocus, value, rowIds])
+  }, [pendingFocus, value])
 
   const firstField = fields[0]
 
@@ -178,63 +176,84 @@ export function FilterBar({
   const findDef = (field: string): FilterFieldDef =>
     fields.find((candidate) => candidate.field === field) ?? { field, label: field }
 
-  const replaceAt = (index: number, filter: ListFilter): void => {
-    onChange(value.map((existing, position) => (position === index ? filter : existing)))
+  const putSlot = (slot: FilterSlot): void => {
+    setLocal({ ...state, slots: state.slots.map((other) => (other.id === slot.id ? slot : other)) })
   }
 
-  const changeField = (index: number, field: string): void => {
-    const previous = value[index]
-    if (previous === undefined) return
+  // A complete filter applies to the value; an incomplete one leaves it and stays a draft.
+  const edit = (row: FilterRow, next: ListFilter): void => {
+    const { id } = row.slot
+    const { valueIndex } = row
+    if (valueIndex === undefined) {
+      if (isCompleteFilter(next)) onChange(value.toSpliced(row.insertAt, 0, next))
+      putSlot({ id, draft: next })
+      return
+    }
+    const stands = value[valueIndex]
+    if (!isCompleteFilter(next)) {
+      onChange(value.toSpliced(valueIndex, 1))
+      putSlot({ id, draft: next, ...(stands === undefined ? {} : { stands }) })
+      return
+    }
+    onChange(value.with(valueIndex, next))
+    if (row.slot.draft !== undefined && stands !== undefined) putSlot({ id, draft: next, stands })
+  }
+
+  const changeField = (row: FilterRow, field: string): void => {
     const def = findDef(field)
     const operators = operatorsForField(def)
-    const op = operators.includes(previous.op) ? previous.op : operators[0]
-    replaceAt(index, buildFilter(def, op, carryFilterValue(previous, op)))
+    const op = operators.includes(row.filter.op) ? row.filter.op : operators[0]
+    edit(row, buildFilter(def, op, carryFilterValue(row.filter, op)))
   }
 
-  const changeOperator = (index: number, op: FilterOperator): void => {
-    const filter = value[index]
-    if (filter === undefined) return
-    replaceAt(index, buildFilter(findDef(filter.field), op, carryFilterValue(filter, op)))
+  const changeOperator = (row: FilterRow, op: FilterOperator): void => {
+    edit(row, buildFilter(findDef(row.filter.field), op, carryFilterValue(row.filter, op)))
   }
 
-  const changeValue = (index: number, raw: string): void => {
-    const filter = value[index]
-    if (filter === undefined) return
-    replaceAt(index, buildFilter(findDef(filter.field), filter.op, raw))
+  const changeValue = (row: FilterRow, raw: string): void => {
+    edit(row, buildFilter(findDef(row.filter.field), row.filter.op, raw))
   }
 
   const addFilter = (): void => {
     if (firstField === undefined) return
-    const op = operatorsForField(firstField)[0]
-    const id = nextRowId.current++
-    const expected = [...value, buildFilter(firstField, op, "")]
-    onChange(expected)
-    setRowIds([...rowIds, id])
-    setPendingFocus({ previous: value, expected, target: value.length })
+    const draft = buildFilter(firstField, operatorsForField(firstField)[0], "")
+    const id = state.nextId
+    setLocal({ slots: [...state.slots, { id, draft }], nextId: id + 1 })
+    // A select default is already a real choice; anything else waits for a value.
+    const expected = isCompleteFilter(draft) ? [...value, draft] : value
+    if (expected !== value) onChange(expected)
+    setPendingFocus({ previous: value, expected, target: id })
   }
 
-  const removeFilter = (index: number): void => {
-    const expected = value.filter((_, position) => position !== index)
-    onChange(expected)
-    setRowIds(rowIds.filter((_, position) => position !== index))
-    // The next row slides into `index`; the last row falls back to the previous one.
-    const remaining = expected.length
-    setPendingFocus({
-      previous: value,
-      expected,
-      target:
-        remaining === 0
-          ? firstField === undefined
-            ? "bar"
-            : "add"
-          : Math.min(index, remaining - 1),
+  const removeFilter = (row: FilterRow, index: number): void => {
+    const { valueIndex } = row
+    const removing = valueIndex === undefined ? undefined : value[valueIndex]
+    const expected = valueIndex === undefined ? value : value.toSpliced(valueIndex, 1)
+    if (expected !== value) onChange(expected)
+    setLocal({
+      ...state,
+      slots:
+        removing === undefined
+          ? state.slots.filter((slot) => slot.id !== row.slot.id)
+          : state.slots.map((slot) => (slot.id === row.slot.id ? { id: slot.id, removing } : slot)),
     })
+    // The next row slides into `index`; the last row falls back to the previous one.
+    const others = rows.filter((other) => other !== row)
+    const next = others[index] ?? others[index - 1]
+    const target = next?.slot.id ?? (firstField === undefined ? "bar" : "add")
+    setPendingFocus({ previous: value, expected, target })
   }
 
   const clearAll = (): void => {
     const expected: readonly ListFilter[] = []
     onChange(expected)
-    setRowIds([])
+    setLocal({
+      ...state,
+      slots: rows.flatMap((row) => {
+        const removing = row.valueIndex === undefined ? undefined : value[row.valueIndex]
+        return removing === undefined ? [] : [{ id: row.slot.id, removing }]
+      }),
+    })
     setPendingFocus({
       previous: value,
       expected,
@@ -252,12 +271,13 @@ export function FilterBar({
         className,
       )}
     >
-      {value.map((filter, index) => {
+      {rows.map((row, index) => {
+        const { filter } = row
         const def = findDef(filter.field)
         const operators = withFilterOperator(operatorsForField(def), filter.op)
         const fieldChoices = withFilterField(fields, filter.field)
         const position = index + 1
-        const rowId = rowIds[index]
+        const rowId = row.slot.id
         return (
           <fieldset
             key={rowId}
@@ -266,14 +286,13 @@ export function FilterBar({
           >
             <NativeSelect
               ref={(element: HTMLSelectElement | null) => {
-                if (rowId === undefined) return
                 if (element === null) fieldPickers.current.delete(rowId)
                 else fieldPickers.current.set(rowId, element)
               }}
               className={CONTROL_CLASS}
               aria-label={labels.field}
               value={filter.field}
-              onChange={(event) => changeField(index, event.target.value)}
+              onChange={(event) => changeField(row, event.target.value)}
             >
               {fieldChoices.map((candidate) => (
                 <NativeSelectOption key={candidate.field} value={candidate.field}>
@@ -285,7 +304,7 @@ export function FilterBar({
               className={CONTROL_CLASS}
               aria-label={labels.operator}
               value={filter.op}
-              onChange={(event) => changeOperator(index, event.target.value as FilterOperator)}
+              onChange={(event) => changeOperator(row, event.target.value as FilterOperator)}
             >
               {operators.map((op) => (
                 <NativeSelectOption key={op} value={op}>
@@ -299,14 +318,14 @@ export function FilterBar({
                   def,
                   filter,
                   label: labels.value,
-                  onValueChange: (raw) => changeValue(index, raw),
+                  onValueChange: (raw) => changeValue(row, raw),
                 })}
             <Button
               type="button"
               variant="ghost"
               size="icon"
               aria-label={labels.removeFilter(position)}
-              onClick={() => removeFilter(index)}
+              onClick={() => removeFilter(row, index)}
             >
               <span aria-hidden="true">×</span>
             </Button>
@@ -319,7 +338,7 @@ export function FilterBar({
             {labels.addFilter}
           </Button>
         )}
-        {value.length > 0 ? (
+        {rows.length > 0 ? (
           <Button type="button" variant="ghost" size="sm" onClick={clearAll}>
             {labels.clearAll}
           </Button>

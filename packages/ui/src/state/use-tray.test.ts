@@ -142,6 +142,31 @@ describe("useTray over a source", () => {
     expect(result.current.items).toEqual([c])
   })
 
+  it("keeps the newest read when an older one answers last", async () => {
+    const reads: ((value: readonly Item[]) => void)[] = []
+    const source: StateSource<readonly Item[]> & { external: () => void } = (() => {
+      const base = fakeSource(undefined)
+      let notify = (): void => {}
+      return {
+        ...base,
+        get: () => new Promise<readonly Item[]>((resolve) => reads.push(resolve)),
+        subscribe: (listener: () => void) => {
+          notify = listener
+          return { unsubscribe: () => {} }
+        },
+        external: () => notify(),
+      }
+    })()
+    const { result } = renderHook(() => useTray({ getKey: key, source }))
+    act(() => source.external())
+    expect(reads).toHaveLength(2)
+
+    await act(async () => reads[1]?.([b]))
+    await act(async () => reads[0]?.([a]))
+
+    expect(result.current.items).toEqual([b])
+  })
+
   it("reports a failed read or write instead of hiding it", async () => {
     const broken = fakeSource([a], { read: true })
     const unreadable = renderHook(() => useTray({ getKey: key, source: broken }))

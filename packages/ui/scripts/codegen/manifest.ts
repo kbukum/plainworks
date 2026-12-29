@@ -204,6 +204,7 @@ export const CONCERNS: readonly Concern[] = [
       "selection-bar",
       "inspector-layout",
     ],
+    internal: ["client/data/filter-rows.ts"],
     registry: "ui",
   },
 ]

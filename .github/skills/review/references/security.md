@@ -2,9 +2,9 @@
 
 plainworks ships auth and transport that consumers trust, so a gap here reaches every app. Trace each untrusted input from boundary to use, and each credential from custody to transport.
 
-Rules: [Security and privacy](../../../engineering.md#security-and-privacy). Policy: [SECURITY.md](../../../../SECURITY.md). Decision: [ADR 0011](../../../../docs/adr/0011-opaque-browser-sessions.md).
+Rules: [Security and privacy](../../../engineering.md#security-and-privacy). Checklist: [security checklist](../../../security-checklist.md). Policy: [SECURITY.md](../../../../SECURITY.md). Decision: [ADR 0011](../../../../docs/adr/0011-opaque-browser-sessions.md).
 
-**Changes:** every new input path and credential path. **Project:** auth, transports, fetch and stream code, cookie handling, and devtools redaction.
+**Changes:** every new input path and credential path; a new security property adds a checklist row and test. **Project:** auth, transports, fetch and stream code, cookie handling, and devtools redaction.
 
 ## Checks
 

@@ -5,49 +5,11 @@ description: "plainworks: Commit the authorized staged change with a concise Con
 
 # Commit
 
-A commit message tells the next developer *what changed and why*, in as few words as it takes. This skill keeps plainworks' history tidy: one focused change per branch, a message that reads like a maintainer wrote it, and **nothing extra** — no trailers, no attributions, no process log.
+1. Check `git status --short` and `git diff --cached`. Stage deliberately (`git add <paths>`); leave out unrelated edits, generated output, secrets, and `tmp/`.
+2. Write one [Conventional Commit](https://www.conventionalcommits.org/en/v1.0.0/) subject (`feat`, `fix`, `docs`, `refactor`, `test`, `build`, `chore`, `ci`), imperative, under about 72 characters, scoped to the package when one fits: `feat(channel): add SSE reconnect with jittered backoff`. Add a short body only when the why is not obvious.
+3. Keep one commit per branch: amend for follow-ups (`git commit --amend --no-edit`) unless told otherwise or the history is already shared.
 
-## 1. Know what you're committing
+## Acceptance
 
-```bash
-git status --short          # what's staged vs. unstaged
-git diff --cached           # the exact change going in
-```
-
-- Stage deliberately (`git add <paths>`); don't sweep in unrelated edits or `tmp/` scratch. If the working tree mixes concerns, prefer amending into one coherent change per branch rather than piling on commits.
-- Don't commit generated output (`dist/`, `coverage/`, `.turbo/`), secrets, or `tmp/`.
-
-## 2. Write the message
-
-plainworks uses **Conventional Commits** (`feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`). A single compact subject line, imperative mood, describing the change **as it now stands**:
-
-```text
-feat(channel): add SSE reconnect with jittered backoff
-fix(auth): reject token supplied via query string
-refactor(state): host-owned store factory
-docs: sync architecture layer map with the boundaries config
-```
-
-- **Subject only** for small changes; keep it under ~72 chars. Add a short body (blank line, then wrapped prose) **only** when the *why* isn't obvious from the subject.
-- Scope is the package name (`std`, `channel`, `auth`, `boundaries`, …). Pick the one that matches the change; don't force a scope that isn't real.
-- Describe the current change, not the journey: no "previously we…", no "as requested in review".
-
-**Never include:**
-
-- a `Co-authored-by:` trailer or any other trailer/attribution,
-- plan / batch / step / PR / issue numbers as scaffolding,
-- tool, agent, or session references.
-
-## 3. Commit — one per branch
-
-```bash
-git commit -m "feat(channel): add SSE reconnect with jittered backoff"
-```
-
-The convention is **one commit per branch**: for follow-up edits on the same branch, **amend** rather than adding a new commit, unless told otherwise:
-
-```bash
-git commit --amend --no-edit        # fold new staged edits into the single commit
-```
-
-Use a message file for a subject + body: `git commit -F <path>`. Do **not** amend or rewrite already-pushed history unless explicitly asked, and do **not** run destructive git commands on uncommitted work. Push only when the user authorizes it.
+- The message describes the change as it now stands: no history, review or plan narration, step or PR numbers, or tool and session references, and no `Co-authored-by` or other trailers.
+- Hooks pass. Never skip them or force-push; push only when authorized.

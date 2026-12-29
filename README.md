@@ -83,6 +83,7 @@ Versioned npm exports are the primary distribution surface. `elements` and `ui` 
 
 ```sh
 bun install
+bun run setup-hooks     # Git hooks: fast checks on commit, every gate on push
 bun run verify          # every gate, in order (`--list` describes them)
 ```
 

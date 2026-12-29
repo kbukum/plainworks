@@ -38,7 +38,7 @@ Run placement and reuse first for any code change; a blocker there stops accepta
 | Packages, imports, entries, manifests, naming | [Placement](references/placement.md) |
 | New helper, type, fake, or adapter | [Reuse](references/reuse.md) |
 | Requests, streams, timers, effects, factories, errors | [Runtime](references/runtime.md) |
-| Auth, cookies, URLs, crypto, untrusted input, logging | [Security](references/security.md) |
+| Auth, cookies, URLs, crypto, untrusted input, logging | [Security](references/security.md) and the [security checklist](../../security-checklist.md) |
 | Exports, types, errors, options, READMEs | [Public API](references/api.md) |
 | Any behavior change | [Tests](references/tests.md) |
 | Interactive client code or styles | [UI](references/ui.md) |

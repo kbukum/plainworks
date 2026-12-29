@@ -12,7 +12,7 @@ interface Signer {
   readonly jwk: JWK
   sign(
     claims: Record<string, unknown>,
-    options?: { kid?: string; audience?: string },
+    options?: { kid?: string; audience?: string; issuer?: string },
   ): Promise<string>
 }
 
@@ -24,7 +24,7 @@ async function newSigner(alg = "RS256", kid = "k1"): Promise<Signer> {
     sign: (claims, options = {}) =>
       new SignJWT(claims)
         .setProtectedHeader({ alg, kid: options.kid ?? kid })
-        .setIssuer(ISSUER)
+        .setIssuer(options.issuer ?? ISSUER)
         .setAudience(options.audience ?? AUDIENCE)
         .setSubject((claims.sub as string) ?? "user-1")
         .setIssuedAt()
@@ -94,6 +94,18 @@ describe("createJwtVerifier (local jwks)", () => {
     const error = await verifier.verifyAccessToken("not-a-jwt").catch((e: unknown) => e)
     expect(error).toBeInstanceOf(AuthError)
     expect((error as AuthError).cause).toBeDefined()
+  })
+
+  test("rejects a token from a different issuer", async () => {
+    const signer = await newSigner()
+    const token = await signer.sign({ sub: "user-1" }, { issuer: "https://other.test" })
+    const verifier = createJwtVerifier({
+      jwks: { keys: [signer.jwk] },
+      issuer: ISSUER,
+      audience: AUDIENCE,
+      algorithms: ["RS256"],
+    })
+    await expect(verifier.verifyAccessToken(token)).rejects.toBeInstanceOf(AuthError)
   })
 
   test("rejects a token minted for a different audience", async () => {

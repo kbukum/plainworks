@@ -16,7 +16,7 @@ The rules are in [Documentation and consumer experience](../../engineering.md#do
 4. **Keep generated content generated.** Use `bun run sync-layer-map` for layer-map blocks and `ui:capture --docs` for app screenshots, then open and judge the images. Never fabricate images.
 5. **Respect format.** Markdown paragraphs are one source line. TS comments wrap at 100 columns through `bun run format-comments`; keep TSDoc tags, code, and paragraphs intact.
 6. **Keep the record.** Remove stale guidance, never past changelog entries or accepted ADRs. Stable docs never depend on temporary plans.
-7. **Verify.** Check every link and anchor. Typecheck or build the package when TSDoc or examples change; prose-only edits need no app build.
+7. **Verify.** Run `bun run check-markdown` and `bun run check-links`. Typecheck or build the package when TSDoc or examples change; prose-only edits need no app build.
 
 **Agent docs.** Instructions state rules, skills state actions and acceptance, and both link the canonical section. Keep startup rules and descriptions short and preserve hard requirements.
 

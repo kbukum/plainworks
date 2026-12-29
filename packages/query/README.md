@@ -111,7 +111,7 @@ Use one live owner per query key and disabled Query observers for the UI. Remote
 
 Recovery allows **two snapshot attempts in 30 seconds**, with jittered waits. Events/reconnects cancel and generation-fence in-flight snapshots; late replies cannot overwrite newer state. Invalidations coalesce without resetting the budget.
 
-Exhaustion retains data with `status: "stale"` and `SnapshotStaleError` until explicit `refresh()`. Show stale status and a refresh action. Terminal teardown sets `closed`, which refresh cannot restart.
+Exhaustion retains data with `status: "stale"` and `SnapshotStaleError` until the next `connected` boundary or an explicit `refresh()`, which starts a new cycle. Show stale status and a refresh action. Terminal teardown sets `closed`, which neither can restart.
 
 Query retries are disabled for owned snapshots. A transport failure stops recovery, leaving the transport as the sole retry owner; a server minimum is never bypassed by another Query retry loop. Closing cancels the fetch and waits, removes the invalidation subscription, and releases status listeners.
 

@@ -3,4 +3,9 @@ export type {
   WebSocketFactory,
   WebSocketLike,
 } from "./socket"
-export { createWsTransport, type WsHeartbeat, type WsTransportOptions } from "./transport"
+export {
+  createWsTransport,
+  type WsFrameDecoder,
+  type WsHeartbeat,
+  type WsTransportOptions,
+} from "./transport"

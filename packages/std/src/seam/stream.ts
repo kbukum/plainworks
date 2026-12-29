@@ -4,9 +4,8 @@ import type { AuthHeaders } from "./auth"
 /**
  * A raw, decoded wire frame a stream transport emits — the untrusted event before any application
  * decoding. An SSE transport fills `type`/`data`/`id`/`retry` from the event-stream fields; a
- * WebSocket frame carries a single `type` (default `"message"`) and its text `data`. `data` is
- * **untrusted input**: decode and validate it at the consumer's event boundary before it reaches
- * application state.
+ * WebSocket transport reads them with its injected frame decoder. `data` is **untrusted input**:
+ * decode and validate it at the consumer's event boundary before it reaches application state.
  */
 export interface StreamFrame {
   /** Event discriminant — the SSE `event:` field, or `"message"` by default. */

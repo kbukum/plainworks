@@ -38,6 +38,30 @@ describe("resolveGlobalSocketFactory", () => {
     expect(calls).toEqual([{ url: "wss://example.test/ws", protocols: ["v1"] }])
   })
 
+  test("opens a socket when the only header is the resume cursor it cannot send", () => {
+    const calls: string[] = []
+    class StubSocket implements WebSocketLike {
+      readyState = SOCKET_OPEN
+      binaryType = "blob"
+      onopen = null
+      onmessage = null
+      onerror = null
+      onclose = null
+      constructor(url: string) {
+        calls.push(url)
+      }
+      send(): void {}
+      close(): void {}
+    }
+    ;(globalThis as { WebSocket?: unknown }).WebSocket = StubSocket
+
+    resolveGlobalSocketFactory()("wss://example.test/ws", {
+      headers: { "Last-Event-ID": "cursor" },
+    })
+
+    expect(calls).toEqual(["wss://example.test/ws"])
+  })
+
   test("refuses to silently drop resolved headers the platform constructor cannot attach", () => {
     class StubSocket implements WebSocketLike {
       readyState = SOCKET_OPEN

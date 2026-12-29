@@ -2,7 +2,13 @@
 
 import { cn } from "@plainworks/theme"
 import { CopyButton } from "@plainworks/ui/clipboard/copy-button"
-import { type ComponentProps, isValidElement, type ReactElement, type ReactNode } from "react"
+import {
+  type ComponentProps,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  useId,
+} from "react"
 import ReactMarkdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
 import { safeMarkdownUrl } from "../url"
@@ -20,6 +26,10 @@ export interface MarkdownLabels {
   readonly image: (alt: string) => string
   readonly taskDone: string
   readonly taskOpen: string
+  /** Heads the footnotes, for screen readers. */
+  readonly footnotes: string
+  /** Names the link from a footnote back to where it was cited, such as `1` or `1-2`. */
+  readonly footnoteBack: (reference: string) => string
 }
 
 export const defaultMarkdownLabels: MarkdownLabels = {
@@ -28,6 +38,8 @@ export const defaultMarkdownLabels: MarkdownLabels = {
   image: (alt) => (alt === "" ? "Image" : `Image: ${alt}`),
   taskDone: "Done",
   taskOpen: "Not done",
+  footnotes: "Footnotes",
+  footnoteBack: (reference) => `Back to reference ${reference}`,
 }
 
 /** Props for {@link Markdown}. */
@@ -53,14 +65,19 @@ function languageOf(node: ReactNode): string | undefined {
   return /(?:^|\s)language-([\w+#.-]+)/.exec(code.props.className ?? "")?.[1]
 }
 
-function components(labels: MarkdownLabels): Components {
+function components(labels: MarkdownLabels, prefix: string): Components {
+  // remark names the footnote heading with a fixed id, so each rendering gets its own.
+  const footnoteLabelId = `${prefix}-footnote-label`
   return {
-    a: ({ href, children }) =>
+    a: ({ href, id, children, "aria-label": label, "aria-describedby": describedBy }) =>
       href === undefined || href === "" ? (
         <span>{children}</span>
       ) : (
         <a
           href={href}
+          id={id}
+          aria-label={label}
+          aria-describedby={describedBy === "footnote-label" ? footnoteLabelId : describedBy}
           rel="noopener noreferrer nofollow ugc"
           className="font-medium text-primary underline underline-offset-4"
         >
@@ -133,12 +150,23 @@ function components(labels: MarkdownLabels): Components {
         {children}
       </ol>
     ),
-    li: ({ children }) => <li className="my-0.5">{children}</li>,
+    li: ({ children, id }) => (
+      <li id={id} className="my-0.5">
+        {children}
+      </li>
+    ),
     blockquote: ({ children }) => (
       <blockquote className="my-2 border-s-2 ps-3 text-muted-foreground">{children}</blockquote>
     ),
     h1: ({ children }) => <h3 className="mt-3 mb-2 text-base font-semibold">{children}</h3>,
-    h2: ({ children }) => <h4 className="mt-3 mb-2 text-base font-semibold">{children}</h4>,
+    h2: ({ children, id }) =>
+      id === "footnote-label" ? (
+        <h4 id={footnoteLabelId} className="sr-only">
+          {children}
+        </h4>
+      ) : (
+        <h4 className="mt-3 mb-2 text-base font-semibold">{children}</h4>
+      ),
     h3: ({ children }) => <h5 className="mt-3 mb-2 text-sm font-semibold">{children}</h5>,
     h4: ({ children }) => <h6 className="mt-3 mb-2 text-sm font-semibold">{children}</h6>,
     h5: ({ children }) => <p className="mt-3 mb-2 text-sm font-semibold">{children}</p>,
@@ -149,15 +177,19 @@ function components(labels: MarkdownLabels): Components {
 
 type UrlTransform = NonNullable<ComponentProps<typeof ReactMarkdown>["urlTransform"]>
 
-// Every URL (links and images) goes through the link policy; a refused URL renders as text.
-const urlTransform: UrlTransform = (url) => safeMarkdownUrl(url) ?? ""
+// Every URL (links and images) goes through the link policy; a refused URL renders as text. The
+// one exception is a footnote's own fragment, which stays within this rendering.
+const urlTransformFor =
+  (prefix: string): UrlTransform =>
+  (url) =>
+    url.startsWith(`#${prefix}-fn`) ? url : (safeMarkdownUrl(url) ?? "")
 
 /**
- * Renders untrusted Markdown, such as a model's answer, with GitHub-flavored tables, task lists and
- * strikethrough. Raw HTML is dropped, links keep only absolute `http`, `https` and `mailto` URLs,
- * images are never loaded, and source past `maxLength` is cut with a note. Headings start at level
- * 3, so the text never outranks the page around it. Code blocks show their language and a copy
- * button; there is no syntax highlighting.
+ * Renders untrusted Markdown, such as a model's answer, with GitHub-flavored tables, task lists,
+ * footnotes and strikethrough. Raw HTML is dropped, links keep only absolute `http`, `https` and
+ * `mailto` URLs (and footnote jumps within the rendering), images are never loaded, and source past
+ * `maxLength` is cut with a note. Headings start at level 3, so the text never outranks the page
+ * around it. Code blocks show their language and a copy button; there is no syntax highlighting.
  */
 export function Markdown({
   children,
@@ -166,14 +198,22 @@ export function Markdown({
   className,
 }: MarkdownProps): ReactElement {
   const names = { ...defaultMarkdownLabels, ...labels }
+  // Unique per rendering, so footnote ids never collide between answers on one page.
+  const prefix = `md${useId().replace(/[^\w-]/g, "")}`
   const cut = children.length > maxLength
   return (
     <div data-slot="markdown" className={cn("text-sm leading-relaxed break-words", className)}>
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
+        remarkRehypeOptions={{
+          clobberPrefix: `${prefix}-`,
+          footnoteLabel: names.footnotes,
+          footnoteBackLabel: (index, rereference) =>
+            names.footnoteBack(rereference > 1 ? `${index + 1}-${rereference}` : String(index + 1)),
+        }}
         skipHtml
-        urlTransform={urlTransform}
-        components={components(names)}
+        urlTransform={urlTransformFor(prefix)}
+        components={components(names, prefix)}
       >
         {cut ? children.slice(0, maxLength) : children}
       </ReactMarkdown>

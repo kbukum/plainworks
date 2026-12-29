@@ -24,19 +24,19 @@ import { Markdown } from "@plainworks/markdown/markdown"
 <Markdown>{answer}</Markdown>
 ```
 
-It renders GitHub-flavored Markdown: tables, task lists, and strikethrough. Code blocks show their language and a copy button; there is no syntax highlighting.
+It renders GitHub-flavored Markdown: tables, task lists, footnotes, and strikethrough. Code blocks show their language and a copy button; there is no syntax highlighting.
 
 ## Safety
 
 - Raw HTML is dropped, never rendered.
-- Links keep only absolute `http`, `https`, and `mailto` URLs and get `rel="noopener noreferrer nofollow ugc"`. Anything else, including relative links, renders as plain text.
+- Links keep only absolute `http`, `https`, and `mailto` URLs and get `rel="noopener noreferrer nofollow ugc"`. Anything else, including relative links, renders as plain text. Footnote jumps are the one exception, and only within their own rendering.
 - Images are never loaded, because loading one would reveal the reader to the image's host. The alt text becomes a link to the image instead.
 - Source longer than `maxLength` (64 KiB by default) is cut with a note.
 - Headings start at level 3, so the text never outranks the page around it.
 
 The link policy is also available on its own, with no React or DOM: `safeMarkdownUrl` from `@plainworks/markdown`.
 
-Pass `labels` to localize the strings the renderer adds (code block name, cut note, image link, task states).
+Pass `labels` to localize the strings the renderer adds (code block name, cut note, image link, task states, footnote heading and back links).
 
 ## Dependencies
 

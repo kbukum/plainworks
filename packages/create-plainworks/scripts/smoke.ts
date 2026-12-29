@@ -111,8 +111,16 @@ function publishablePackages(): PackageEntry[] {
 }
 
 /** Assert a `GET url` succeeds and its body contains `expected`. */
-async function expectBody(url: string, expected: string, timeoutMs = 10000): Promise<void> {
-  const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) })
+async function expectBody(
+  url: string,
+  expected: string,
+  cookie?: string,
+  timeoutMs = 10000,
+): Promise<void> {
+  const response = await fetch(url, {
+    headers: cookie === undefined ? {} : { cookie },
+    signal: AbortSignal.timeout(timeoutMs),
+  })
   if (!response.ok) throw new Error(`GET ${url} returned ${response.status}`)
   const body = await response.text()
   if (!body.includes(expected))
@@ -123,24 +131,25 @@ async function expectBody(url: string, expected: string, timeoutMs = 10000): Pro
  * Walk a redirect chain by hand, carrying cookies like a browser so the server-side BFF handoff
  * (state/PKCE cookies out on `/login`, the session cookie back on the callback) actually
  * round-trips — `fetch`'s automatic redirects drop cookies, which would let a broken flow pass
- * unnoticed.
+ * unnoticed. Returns the final response and the `Cookie` header the walk ended with.
  */
 async function fetchWithCookies(
   startUrl: string,
   maxRedirects = 10,
   timeoutMs = 10000,
-): Promise<Response> {
+): Promise<{ readonly response: Response; readonly cookie: string }> {
   const jar = new Map<string, string>()
+  const header = (): string => [...jar].map(([name, value]) => `${name}=${value}`).join("; ")
   let url = startUrl
   for (let hop = 0; hop <= maxRedirects; hop++) {
-    const cookie = [...jar].map(([name, value]) => `${name}=${value}`).join("; ")
+    const cookie = header()
     const response = await fetch(url, {
       redirect: "manual",
       headers: cookie ? { cookie } : {},
       signal: AbortSignal.timeout(timeoutMs),
     })
-    for (const header of response.headers.getSetCookie()) {
-      const pair = header.split(";", 1)[0] ?? ""
+    for (const setCookie of response.headers.getSetCookie()) {
+      const pair = setCookie.split(";", 1)[0] ?? ""
       const eq = pair.indexOf("=")
       if (eq > 0) jar.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim())
     }
@@ -149,16 +158,16 @@ async function fetchWithCookies(
       url = new URL(location, url).toString()
       continue
     }
-    return response
+    return { response, cookie: header() }
   }
   throw new Error(`too many redirects from ${startUrl}`)
 }
 
 /**
  * Boot the built generated app with `next start` and probe it over HTTP: the public overview
- * renders, the seeded mock backend serves task data, the gated route turns an unauthenticated
- * request away, and the full BFF login chain lands an authenticated browser on the gated page.
- * Proves the scaffolded app runs end to end — including its auth seam — not just builds.
+ * renders, the gated route and the mock backend turn an unauthenticated request away, and the full
+ * BFF login chain lands an authenticated browser on the gated page, whose session reads the seeded
+ * task data. Proves the scaffolded app runs end to end — including its auth seam — not just builds.
  */
 async function bootAndProbe(appDir: string): Promise<void> {
   // The smoke builds the workspace before loading its shared host supervisor.
@@ -195,7 +204,12 @@ async function bootAndProbe(appDir: string): Promise<void> {
   const failures: unknown[] = []
   try {
     await expectBody(`${origin}/`, "Overview")
-    await expectBody(`${origin}/api/tasks?limit=1`, '"data"')
+    const anonymous = await fetch(`${origin}/api/tasks?limit=1`, {
+      signal: AbortSignal.timeout(10_000),
+    })
+    if (anonymous.status !== 401) {
+      throw new Error(`expected /api/tasks to refuse an anonymous read, got ${anonymous.status}`)
+    }
 
     const gated = await fetch(`${origin}/tasks`, {
       redirect: "manual",
@@ -205,12 +219,13 @@ async function bootAndProbe(appDir: string): Promise<void> {
       throw new Error(`expected /tasks to redirect an unauthenticated request, got ${gated.status}`)
     }
 
-    const authed = await fetchWithCookies(`${origin}/login?returnTo=/tasks`)
+    const { response: authed, cookie } = await fetchWithCookies(`${origin}/login?returnTo=/tasks`)
     if (!authed.ok) throw new Error(`authenticated /tasks returned ${authed.status}`)
     const body = await authed.text()
     if (!body.includes("Tasks, highest priority first")) {
       throw new Error("authenticated Tasks page did not render the gated content")
     }
+    await expectBody(`${origin}/api/tasks?limit=1`, '"data"', cookie)
   } catch (cause) {
     failures.push(cause)
   }

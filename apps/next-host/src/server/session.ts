@@ -1,6 +1,6 @@
 import "server-only"
 
-// The server-only request resolution for the running host: it reads the App Router request cookies
+// The server-only request resolution for the running host: it reads the request's `Cookie` header
 // through `next/headers`, resolves the per-request AppSnapshot (theme + session) through the
 // composition kernel for hydration, and gates the protected routes. It carries the `server-only`
 // marker and reaches for `withHostAuth` (the token-custody wiring), so it can never enter a
@@ -12,19 +12,18 @@ import { createAuthResolver } from "@plainworks/app/capabilities/auth"
 import { createThemeResolver } from "@plainworks/app/capabilities/theme"
 import { unauthenticatedRedirect } from "@plainworks/auth/redirect"
 import type { AuthSnapshot } from "@plainworks/auth/session"
-import { cookies } from "next/headers"
+import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { LOGIN_PATH, THEME_COOKIE } from "../neutral/constants"
 import { withHostAuth } from "./identity-provider"
 import { appOrigin } from "./origin"
 
-/** Reassemble the request `Cookie` header from the App Router cookie store. */
-async function requestCookieHeader(): Promise<string> {
-  const store = await cookies()
-  return store
-    .getAll()
-    .map((cookie) => `${cookie.name}=${cookie.value}`)
-    .join("; ")
+/**
+ * The request's `Cookie` header exactly as sent. Never rebuild it from `cookies()`: that store
+ * percent-decodes values, so another cookie could smuggle in a `__Host-session` pair.
+ */
+export async function requestCookieHeader(): Promise<string> {
+  return (await headers()).get("cookie") ?? ""
 }
 
 /**

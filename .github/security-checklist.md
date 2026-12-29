@@ -14,6 +14,8 @@ plainworks is a library that hosts authentication, transport, and UI code, plus 
 | Bearer JWTs reject `alg: none`, unlisted algorithms, wrong `iss` or `aud`, and missing `exp` | [`verify.test.ts`](../packages/auth/src/adapter/jwt/verify.test.ts) |
 | Signing keys are at least 32 bytes and rotate without breaking live sessions | [`hmac-signer.test.ts`](../packages/auth/src/server/hmac-signer.test.ts) |
 | State-changing requests need a session-bound CSRF token and same-origin provenance | [`token.test.ts`](../packages/auth/src/csrf/token.test.ts), [`origin.test.ts`](../packages/auth/src/server/bff/origin.test.ts) |
+| Hosts read the session from the request's own `Cookie` header, so no other cookie can forge one | [Next host `session.test.ts`](../apps/next-host/src/server/session.test.ts) |
+| API reads and writes of user data need an active session | [Next host `route.test.ts`](<../apps/next-host/src/app/api/[...path]/route.test.ts>) |
 | Secrets are compared in constant time | [`constant-time.test.ts`](../packages/auth/src/crypto/constant-time.test.ts) |
 
 ## Untrusted input

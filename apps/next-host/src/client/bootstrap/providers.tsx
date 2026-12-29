@@ -49,8 +49,8 @@ export interface ProvidersProps {
  * state + query — then wraps the route content in the app chrome. Every store/client/source is
  * built once here via `useState` (never a module-level singleton), so a client navigation reuses
  * one stable graph. This root is the session runtime's only owner; the auth capability borrows it.
- * Every operation this host's browser runs is public (task reads and the local live demo), so its
- * HTTP client and channel never borrow the session and keep working across sign-in and sign-out.
+ * The HTTP client borrows the session, since task reads need it. The channel carries only the local
+ * live demo, which is public, so it keeps working across sign-in and sign-out.
  *
  * In development it also launches the embedded inspector behind a `process.env.NODE_ENV` gate the
  * production bundler eliminates. The launcher's seams wrap the HTTP client and channel before
@@ -75,11 +75,15 @@ export function Providers({ snapshot, origin, children }: ProvidersProps): React
           channel: { instance: "live", label: "Live tasks" },
         }),
   )
-  // Built on the server-resolved origin, so SSR and hydration share one base URL. The API route
-  // rejects a write with the session routes' problems, so the session decoder reads them.
+  // Built on the server-resolved origin, so SSR and hydration share one base URL. Task reads need
+  // the session, so the client borrows it; the session decoder reads the API route's problems.
   const [httpClient] = useState(() => {
     const seam = devtools?.http
-    const base = { baseUrl: origin, failures: sessionFailures }
+    const base = {
+      baseUrl: origin,
+      failures: sessionFailures,
+      protectedSession: authRuntime.protectedSession,
+    }
     return createHttpClient(seam ? { ...base, interceptors: [seam.interceptor] } : base)
   })
   const [queryClient] = useState(() => createQueryClient())

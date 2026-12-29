@@ -54,7 +54,7 @@ Logout clears local identity and stops protected work immediately. `revocation: 
 
 Inject the same `session.protectedSession` into `createHttpClient`, `createRpcTransport`, and `createChannel`. The seam lives in `@plainworks/std`; transports never import auth. It owns cancellation through HTTP body decoding, RPC stream iteration and channel attempts. Existing finite channel retry/burst budgets remain authoritative, with one bounded status check before reconnect.
 
-Keep genuinely public clients separate. Showcase protects its browser data requests with the shared session runtime. Next keeps its browser demo API public and enforces protected page access on the server.
+Keep genuinely public clients separate. Both reference hosts protect their browser data requests with the shared session runtime, and the Next host also enforces the session on the server, in its pages and its API route.
 
 ## Compose an opaque BFF
 

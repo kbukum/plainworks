@@ -68,6 +68,52 @@ requires = ["script:check-production"]
 
 # Repo-wide gates are scripts on the root package. The root module's hash covers
 # the whole tracked tree, so they replay from cache only when nothing changed.
+[ecosystems.js.tasks.check-markdown]
+argv = ["bun", "run", "--cwd", "{module.root}", "check-markdown", "{args}"]
+fan_out = "per-module"
+kind = "check"
+requires = ["script:check-markdown"]
+
+[ecosystems.js.tasks.check-links]
+argv = ["bun", "run", "--cwd", "{module.root}", "check-links", "{args}"]
+fan_out = "per-module"
+kind = "check"
+requires = ["script:check-links"]
+
+[ecosystems.js.tasks.check-workflows]
+argv = ["bun", "run", "--cwd", "{module.root}", "check-workflows", "{args}"]
+fan_out = "per-module"
+kind = "check"
+requires = ["script:check-workflows"]
+
+# The history scan and the advisory audit depend on state outside the tracked tree.
+[ecosystems.js.tasks.check-secrets]
+argv = ["bun", "run", "--cwd", "{module.root}", "check-secrets", "{args}"]
+cacheable = false
+fan_out = "per-module"
+kind = "check"
+requires = ["script:check-secrets"]
+
+[ecosystems.js.tasks.check-guard]
+argv = ["bun", "run", "--cwd", "{module.root}", "check-guard", "{args}"]
+fan_out = "per-module"
+kind = "check"
+requires = ["script:check-guard"]
+
+[ecosystems.js.tasks.check-licenses]
+argv = ["bun", "run", "--cwd", "{module.root}", "check-licenses", "{args}"]
+cacheable = false
+fan_out = "per-module"
+kind = "check"
+requires = ["script:check-licenses"]
+
+[ecosystems.js.tasks.check-audit]
+argv = ["bun", "run", "--cwd", "{module.root}", "check-audit", "{args}"]
+cacheable = false
+fan_out = "per-module"
+kind = "check"
+requires = ["script:check-audit"]
+
 [ecosystems.js.tasks.lint]
 argv = ["bun", "run", "--cwd", "{module.root}", "lint", "{args}"]
 fan_out = "per-module"
@@ -144,7 +190,7 @@ workspace_closure = true
 
 # The Definition-of-Done gates, the same set `bun run verify` runs.
 [sets.verify]
-tasks = ["check-versions", "lint", "check-comments", "check-layer-map", "check-registry", "check-shape", "check-axe-coverage", "typecheck", "typecheck-generators", "check-boundaries", "build", "test", "check-packaging", "check-production"]
+tasks = ["check-versions", "lint", "check-comments", "check-markdown", "check-links", "check-workflows", "check-secrets", "check-guard", "check-licenses", "check-audit", "check-layer-map", "check-registry", "check-shape", "check-axe-coverage", "typecheck", "typecheck-generators", "check-boundaries", "build", "test", "check-packaging", "check-production"]
 
 # The production-exclusion fixture builds real Vite consumers against the
 # devtools package's own `dist`, so its tests also wait for its own build.
@@ -166,7 +212,7 @@ ecosystem = "js"
 modules = ["internal-boundaries", "packages-create-plainworks"]
 
 [groups.cross-package-readers.tasks.test]
-shared_inputs = ["packages"]
+shared_inputs = ["packages", ".claude/settings.json", ".github/hooks", "internal/binaries/src/pins.ts"]
 
 [groups.ejects-next-host]
 description = "Packages whose build ejects apps/next-host"
@@ -174,7 +220,7 @@ ecosystem = "js"
 modules = ["packages-create-plainworks"]
 
 [groups.ejects-next-host.tasks.build]
-shared_inputs = ["apps/next-host", "packages"]
+shared_inputs = ["apps/next-host", "packages", ".claude/settings.json", ".github/hooks"]
 
 # Next.js hosts build into `.next`, not `dist`; `BUILD_ID` marks a finished build.
 [groups.next-hosts]

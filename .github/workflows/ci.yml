@@ -159,11 +159,9 @@ jobs:
           # The public overview renders without a session.
           overview_html="$(curl -sf --max-time 30 "http://127.0.0.1:3000/")"
           grep -qF "Overview" <<<"$overview_html"
-          # The mock backend serves the seeded task fixtures over real HTTP.
-          tasks_json="$(
-            curl -sf --max-time 30 "http://127.0.0.1:3000/api/tasks?limit=1"
-          )"
-          grep -qF '"data"' <<<"$tasks_json"
+          # The mock backend refuses task reads without a session.
+          code="$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000/api/tasks?limit=1")"
+          test "$code" = 401 || { echo "::error::expected /api/tasks 401, got $code"; exit 1; }
           # The gated route redirects an unauthenticated request to the login BFF.
           code="$(curl -s --max-time 30 -o /dev/null -w '%{http_code}' "http://127.0.0.1:3000/tasks")"
           case "$code" in 302|307) ;; *) echo "::error::expected /tasks redirect, got $code"; exit 1 ;; esac
@@ -176,6 +174,11 @@ jobs:
               "http://127.0.0.1:3000/login?returnTo=/tasks"
           )"
           grep -qF "Tasks, highest priority first" <<<"$authenticated_html"
+          # With that session, the mock backend serves the seeded fixtures over real HTTP.
+          tasks_json="$(
+            curl -sf --max-time 30 -b "$jar" "http://127.0.0.1:3000/api/tasks?limit=1"
+          )"
+          grep -qF '"data"' <<<"$tasks_json"
 
   # Proves the published `create-plainworks` initializer scaffolds an app that actually installs,
   # typechecks, and builds against the real (packed) `@plainworks/*` surfaces — the scaffolder's

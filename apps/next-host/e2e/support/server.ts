@@ -18,7 +18,7 @@ export const NEXT_HOST_SERVER: BrowserGateHost = {
     "/auth/interrupted",
     "/login",
     "/auth/callback",
-    "/api/tasks?limit=1",
+    "/api/mock/state",
   ],
   env: ({ port, origin }) => ({
     APP_ORIGIN: origin,

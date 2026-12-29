@@ -25,7 +25,7 @@ Open `http://localhost:3000`. The app starts anonymous on the public overview (`
 
 Ordinary restart preserves unexpired sessions, one-time login codes, provider signing identity and refresh custody. Records are encrypted with AES-256-GCM, and a missing or mismatched key fails closed. Keep the private directory on a writable local volume and out of source, logs, captures and tarballs. Install explicitly trusts the `better-sqlite3` native dependency for Bun. It supports the declared Node 22.12 floor.
 
-The mock backend is a catch-all Route Handler (`/api/[...path]`) that dispatches each request through the published `@plainworks/mocks` handlers — the same seeded fixtures the browser's `/api/*` reads and the RSC prefetch reads, over real HTTP.
+The mock backend is a catch-all Route Handler (`/api/[...path]`) that dispatches each request through the published `@plainworks/mocks` handlers — the same seeded fixtures the browser's `/api/*` reads and the RSC prefetch reads, over real HTTP. Task reads need an active session and writes also need its CSRF token, so the prefetch forwards the request's `Cookie` header as sent.
 
 ## What it demonstrates
 

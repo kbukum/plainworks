@@ -27,16 +27,25 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       # The agent overrides the checkout depth, so fetch `main` on its own: `ui:capture --affected`
-      # and `--base main` need the merge-base with it.
+      # and `--base main` need the merge-base with it. The repository is public, so this needs no
+      # token.
       - name: Fetch main for the merge-base
         run: git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
 
       - name: Setup
-        uses: ./.github/actions/setup
+        uses: $/.github/actions/setup
         with:
           node-version: "24"
+
+      # The gates' pinned binaries and the Git hooks, so the agent runs the same checks.
+      - name: Fetch gate binaries and install Git hooks
+        run: |
+          bunx plainworks-binaries --fetch
+          bun run setup-hooks
 
       - name: Install Chromium for the browser gate
         working-directory: apps/showcase

@@ -24,16 +24,27 @@ function recorder(failOn?: string, log = "") {
   return { ran, targets, io, output: () => out }
 }
 
+const REPO_GATES = [
+  "check-versions",
+  "lint",
+  "check-comments",
+  "check-markdown",
+  "check-links",
+  "check-workflows",
+  "check-secrets",
+  "check-guard",
+  "check-licenses",
+  "check-audit",
+  "check-layer-map",
+  "check-registry",
+  "check-shape",
+  "check-axe-coverage",
+]
+
 describe("GATES", () => {
   it("lists every gate once, in the Definition-of-Done order", () => {
     expect(GATES.map((gate) => gate.name)).toEqual([
-      "check-versions",
-      "lint",
-      "check-comments",
-      "check-layer-map",
-      "check-registry",
-      "check-shape",
-      "check-axe-coverage",
+      ...REPO_GATES,
       "typecheck",
       "check-boundaries",
       "build",
@@ -90,13 +101,7 @@ describe("runVerify", () => {
     const rec = recorder()
     expect(runVerify(["--filter=@plainworks/std"], rec.io)).toBe(0)
     expect(rec.ran).toEqual([
-      "bun run check-versions",
-      "bun run lint",
-      "bun run check-comments",
-      "bun run check-layer-map",
-      "bun run check-registry",
-      "bun run check-shape",
-      "bun run check-axe-coverage",
+      ...REPO_GATES.map((gate) => `bun run ${gate}`),
       "turbo run typecheck --filter=@plainworks/std",
       "tsc -p turbo/generators/tsconfig.json",
       "bun run check-boundaries",
@@ -105,7 +110,7 @@ describe("runVerify", () => {
       "turbo run check-packaging --filter=@plainworks/std",
       "turbo run check-production --filter=@plainworks/std",
     ])
-    expect(rec.output()).toContain("verify: all 13 gates passed")
+    expect(rec.output()).toContain(`verify: all ${GATES.length} gates passed`)
   })
 
   it("prints one line per passing gate and sends output to the gate's log", () => {
@@ -153,7 +158,7 @@ describe("runVerify", () => {
     expect(runVerify(["--list"], rec.io)).toBe(0)
     expect(rec.ran).toEqual([])
     expect(rec.output()).toContain(" 1. check-versions")
-    expect(rec.output()).toContain("13. check-production")
+    expect(rec.output()).toContain(`${GATES.length}. check-production`)
   })
 
   it("prints usage for unknown arguments", () => {

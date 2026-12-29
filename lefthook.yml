@@ -1,0 +1,24 @@
+# Git hooks, installed with `bun run setup-hooks`. Fast checks and the secret scan run on commit;
+# every Definition-of-Done gate runs on push.
+pre-commit:
+  parallel: true
+  jobs:
+    - name: secrets
+      run: bun run plainworks-binaries gitleaks git --pre-commit --staged --redact --no-banner
+    - name: biome
+      glob: "*.{js,jsx,mjs,cjs,ts,tsx,json,jsonc,css}"
+      run: bun run biome check --no-errors-on-unmatched --files-ignore-unknown=true {staged_files}
+    - name: markdown
+      glob: "*.md"
+      run: bun run markdownlint-cli2 --no-globs {staged_files}
+    - name: workflows
+      glob: "*.{yml,yaml}"
+      run: bun run check-workflows
+    - name: guard
+      glob: ".github/hooks/*.py"
+      run: bun run check-guard
+
+pre-push:
+  jobs:
+    - name: verify
+      run: bun run verify

@@ -1,0 +1,6 @@
+// Changesets are release notes under front matter, not documents with a title.
+{
+  "config": {
+    "MD041": false
+  }
+}

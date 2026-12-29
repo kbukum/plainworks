@@ -154,14 +154,14 @@ Where unit, integration, and browser tests live is in [Testing](../docs/architec
 
 plainworks succeeds only if someone new can adopt it. Docs, error messages, and examples are part of the product.
 
-**Adoption**
+### Adoption
 
 - **Each package stands alone.** A consumer can adopt one package without the rest of the kit. Reference hosts prove the kit; they never become requirements.
 - **Shortest working path first.** A package README leads with its one-line concern, the import, and a runnable example, then its entries, contracts, and errors.
 - **Errors explain the fix.** A message says what failed and what the caller can do. An error that only says "invalid" is a defect.
 - **Strict inside, simple outside.** Layers, profiles, and gates are contributor concerns. Consumer docs explain capabilities and safe use, not internal mechanics.
 
-**Writing**
+### Writing
 
 - **Simple and organized beats complete.** One idea per sentence, plain and active. Short sections, meaningful headings, and lists or tables for dense detail. A crowded page is a defect.
 - **Describe the benefit, not the mechanism.** Name one or two representative identifiers, never an exhaustive list.
@@ -170,7 +170,7 @@ plainworks succeeds only if someone new can adopt it. Docs, error messages, and 
 - **Commands are real.** Every documented command exists in a manifest, `turbo.json`, or a tool bin.
 - **Generated content stays generated.** Never hand-edit between `layer-map` markers; run `bun run sync-layer-map`.
 
-**Format**
+### Format
 
 - Markdown paragraphs are one source line; never hard-wrap prose. Keep headings, lists, tables, diagrams, and code blocks intact.
 - Code comments wrap at 100 columns (`bun run check-comments`, `bun run format-comments`). Comments explain why, not what. No commented-out code; a `TODO` or `FIXME` links a tracked issue.

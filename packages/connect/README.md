@@ -130,7 +130,7 @@ function Echo() {
 
 ## Testing
 
-Test your Connect usage network-free with [`@plainworks/testkit/connect`](../testkit/README.md#connect-testing----plainworkstestkitconnect): an in-memory `createFakeConnectTransport` (built on Connect's own `createRouterTransport`), a shared `EchoService` fixture, and interceptor request builders.
+Test your Connect usage network-free with [`@plainworks/testkit/connect`](../testkit/README.md#connect-testing--plainworkstestkitconnect): an in-memory `createFakeConnectTransport` (built on Connect's own `createRouterTransport`), a shared `EchoService` fixture, and interceptor request builders.
 
 ```ts
 import { createFakeConnectTransport, EchoService } from "@plainworks/testkit/connect"

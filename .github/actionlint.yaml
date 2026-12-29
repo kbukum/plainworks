@@ -1,0 +1,6 @@
+# actionlint 1.7.12 predates the `$/` self-repository syntax GitHub added in 2026 and reads it as a
+# remote action without a ref. Ignore only that message.
+paths:
+  .github/workflows/**/*.yml:
+    ignore:
+      - 'specifying action "\$/\.github/actions/[^"]+" in invalid format because ref is missing'

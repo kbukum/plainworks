@@ -6,10 +6,13 @@
 git clone https://github.com/kbukum/plainworks.git
 cd plainworks
 bun install
+bun run setup-hooks
 bun run --filter @plainworks/showcase test
 ```
 
-You need **Bun 1.3.6 or newer** and **Node `^22.12 || ^24 || >=26`**. The root install provides the rest of the toolchain.
+You need **Bun 1.3.6 or newer**, **Node `^22.12 || ^24 || >=26`**, and **Python 3** (for the agent guard's tests). The root install provides the rest of the toolchain; the gates download their pinned external binaries (`internal/binaries`) on first use.
+
+`setup-hooks` installs the Git hooks in [`lefthook.yml`](lefthook.yml): formatting, Markdown, workflow, and secret checks on commit, and `bun run verify` on push.
 
 Follow the [Contributor Covenant](CODE_OF_CONDUCT.md). Be respectful, constructive, and patient.
 

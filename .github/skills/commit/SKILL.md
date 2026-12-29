@@ -21,7 +21,7 @@ git diff --cached           # the exact change going in
 
 plainworks uses **Conventional Commits** (`feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `ci`). A single compact subject line, imperative mood, describing the change **as it now stands**:
 
-```
+```text
 feat(channel): add SSE reconnect with jittered backoff
 fix(auth): reject token supplied via query string
 refactor(state): host-owned store factory

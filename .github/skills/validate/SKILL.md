@@ -20,7 +20,7 @@ bun run verify                                 # everything: acceptance, audits,
 
 While iterating, run one gate directly: `turbo run test --filter=@plainworks/<name>`, or a root script such as `bun run lint` (`bun run format` fixes) or `bun run check-shape`. Finish with `verify`.
 
-Prose-only edits need documentation checks only: links, anchors, real commands, `bun run lint`, and `bun run check-layer-map` when a generated block is nearby.
+Prose-only edits need documentation checks only: `bun run check-markdown`, `bun run check-links`, real commands, and `bun run check-layer-map` when a generated block is nearby.
 
 ## Add the checks the change needs
 
@@ -30,6 +30,8 @@ Prose-only edits need documentation checks only: links, anchors, real commands, 
 | `packages/elements` | `bun run check-registry` and `turbo run test --filter=@plainworks/elements` |
 | `packages/theme` | `turbo run test --filter=@plainworks/elements` (theme-variables contract) |
 | `turbo/generators/**` | [Generator smoke](#generator-smoke) |
+| `.github/workflows/**` or the starter's workflows | `bun run check-workflows` |
+| Auth, std web or privacy modules, or Markdown URL policy | `bun run test:mutation` (informational; the nightly run does it) |
 | `apps/next-host`, the eject, or a starter dependency | `cd packages/create-plainworks && bun run smoke` (tested versions, as CI runs it; `--latest` resolves them as a user's install does, as the nightly run does) |
 | An integration or package boundary | [Clean consumers](#clean-consumers) |
 | Something an app user can see | [App proof](#app-proof) |

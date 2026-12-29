@@ -27,6 +27,7 @@ export type {
   AuthAdapterDeps,
   AuthenticateRequest,
   AuthSession,
+  BearerAuthAdapter,
   BeginLoginRequest,
   CompleteLoginRequest,
   CustomAdapterConfig,

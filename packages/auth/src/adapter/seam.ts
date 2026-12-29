@@ -81,6 +81,15 @@ export interface ProviderTokens {
 }
 
 /**
+ * An {@link AuthAdapter} that resolves a caller from inbound request credentials. Only stateless
+ * verifiers (`jwt`, `apikey`, or your own) implement it; a login adapter never authenticates API
+ * requests, so an ID token cannot stand in for an API credential.
+ */
+export interface BearerAuthAdapter extends AuthAdapter {
+  authenticate(request: AuthenticateRequest): Promise<Identity | null>
+}
+
+/**
  * An {@link AuthAdapter} that implements the full interactive login flow — `beginLogin`,
  * `completeLogin`, `refresh`, and `logout` are all present, not optional. A redirect-based
  * mechanism (OIDC) returns this narrower shape so a caller (and its tests) can drive the flow
@@ -98,17 +107,20 @@ export interface InteractiveAuthAdapter extends AuthAdapter {
 /**
  * The open extension point for an authentication mechanism. Built-ins (`oidc`, `jwt`, `apikey`) and
  * a bring-your-own adapter satisfy the same interface, so a consumer swaps mechanisms without
- * touching the core. `id` names the mechanism; `authenticate` is the one required capability
- * (resolve an identity from a request); the interactive/session methods are optional so a stateless
- * verifier (JWT/API key) implements only what it needs.
+ * touching the core. `id` names the mechanism; every capability is optional, so an adapter
+ * implements only what its mechanism needs: {@link BearerAuthAdapter} verifies request
+ * credentials, {@link InteractiveAuthAdapter} runs a login.
  */
 export interface AuthAdapter {
   /** Stable identifier for the mechanism (`"oidc"`, `"jwt"`, a custom name). */
   readonly id: string
   /** Optional one-time async setup (discovery, key warmup) — never runs at import time. */
   init?(deps: AuthAdapterDeps): void | Promise<void>
-  /** Resolve the caller from a request's credentials, or `null` when unauthenticated. */
-  authenticate(request: AuthenticateRequest): Promise<Identity | null>
+  /**
+   * Resolve the caller from a request's credentials, or `null` when unauthenticated. Absent on a
+   * login adapter.
+   */
+  authenticate?(request: AuthenticateRequest): Promise<Identity | null>
   /** Start an interactive login (redirect-based flows). */
   beginLogin?(request: BeginLoginRequest): Promise<LoginRedirect>
   /** Complete an interactive login from the provider callback. */

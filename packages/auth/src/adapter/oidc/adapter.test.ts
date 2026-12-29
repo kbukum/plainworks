@@ -6,7 +6,7 @@ import { defaultAuthCrypto } from "../../crypto"
 import { AuthError } from "../../errors"
 import { hmacSessionSigner } from "../../server/hmac-signer"
 import { createAdapterRegistry } from "../registry"
-import type { AuthAdapterDeps } from "../seam"
+import type { AuthAdapter, AuthAdapterDeps } from "../seam"
 import { oidcAdapter } from "./adapter"
 import { type OidcAdapterConfig, validateOidcAdapterConfig } from "./config"
 import { createRefreshTokenStore } from "./refresh-store"
@@ -207,27 +207,39 @@ describe("oidcAdapter happy path", () => {
     expect(session.tokens.expiresAt).toBeGreaterThan(0)
   })
 
-  test("authenticate resolves the caller from a verified bearer access token", async () => {
-    const { adapter, idp } = await buildAdapter()
-    const redirect = await adapter.beginLogin({})
-    const { callbackUrl } = idp.authorize(redirect.authorizationUrl)
-    const session = await adapter.completeLogin({
+  test("never accepts its own ID token as an API bearer credential", async () => {
+    let idToken: string | undefined
+    const idp = await createMockIdp()
+    const capture: typeof idp.fetch = async (input, init) => {
+      const response = await idp.fetch(input, init)
+      if (requestUrl(input as Parameters<typeof fetch>[0]).endsWith("/token")) {
+        const body = (await response.clone().json()) as { id_token?: string }
+        idToken = body.id_token
+      }
+      return response
+    }
+    const adapter: AuthAdapter = oidcAdapter(
+      {
+        kind: "oidc",
+        issuer: idp.issuer,
+        clientId: idp.clientId,
+        redirectUri: REDIRECT_URI,
+        signer: hmacSessionSigner({ keys: [signingKey()] }),
+        fetch: capture,
+      },
+      { crypto: defaultAuthCrypto(), clock: systemClock },
+    )
+    const redirect = await adapter.beginLogin?.({})
+    const { callbackUrl } = idp.authorize(redirect?.authorizationUrl ?? "")
+    await adapter.completeLogin?.({
       params: paramsFromCallback(callbackUrl),
-      transaction: redirect.transaction,
+      transaction: redirect?.transaction ?? "",
     })
+    expect(idToken).toBeTruthy()
 
-    const identity = await adapter.authenticate({
-      headers: { Authorization: `Bearer ${session.tokens.accessToken}` },
-    })
-    expect(identity?.subject).toBe("user-123")
-  })
-
-  test("authenticate returns null without a bearer and for a forged token", async () => {
-    const { adapter } = await buildAdapter()
-    expect(await adapter.authenticate({})).toBeNull()
-    expect(
-      await adapter.authenticate({ headers: { Authorization: "Bearer not-a-real-token" } }),
-    ).toBeNull()
+    const identity =
+      (await adapter.authenticate?.({ headers: { Authorization: `Bearer ${idToken}` } })) ?? null
+    expect(identity).toBeNull()
   })
 
   test("refresh rotates to a fresh token set", async () => {

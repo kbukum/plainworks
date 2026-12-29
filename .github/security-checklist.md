@@ -12,6 +12,7 @@ plainworks is a library that hosts authentication, transport, and UI code, plus 
 | OIDC uses PKCE `S256` with state and nonce, and rejects replayed codes and refresh tokens | [OIDC `adapter.test.ts`](../packages/auth/src/adapter/oidc/adapter.test.ts) against the [mock IdP](../packages/mocks/src/idp/provider.test.ts) |
 | Login transactions are signed, expire, and reject tampering | [`transaction.test.ts`](../packages/auth/src/adapter/oidc/transaction.test.ts), [`signed-payload.test.ts`](../packages/auth/src/signer/signed-payload.test.ts) |
 | Bearer JWTs reject `alg: none`, unlisted algorithms, wrong `iss` or `aud`, and missing `exp` | [`verify.test.ts`](../packages/auth/src/adapter/jwt/verify.test.ts) |
+| The OIDC login adapter never accepts an ID token as an API credential | [OIDC `adapter.test.ts`](../packages/auth/src/adapter/oidc/adapter.test.ts) |
 | Signing keys are at least 32 bytes and rotate without breaking live sessions | [`hmac-signer.test.ts`](../packages/auth/src/server/hmac-signer.test.ts) |
 | State-changing requests need a session-bound CSRF token and same-origin provenance | [`token.test.ts`](../packages/auth/src/csrf/token.test.ts), [`origin.test.ts`](../packages/auth/src/server/bff/origin.test.ts) |
 | Hosts read the session from the request's own `Cookie` header, so no other cookie can forge one | [Next host `session.test.ts`](../apps/next-host/src/server/session.test.ts) |

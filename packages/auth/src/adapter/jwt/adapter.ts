@@ -1,7 +1,7 @@
 import type { AuthHeaders, Identity } from "@plainworks/std/seam"
 import { resolveFetch } from "@plainworks/std/web"
 import { AuthError } from "../../errors"
-import type { AuthAdapter, AuthAdapterDeps, AuthenticateRequest } from "../seam"
+import type { AuthAdapterDeps, AuthenticateRequest, BearerAuthAdapter } from "../seam"
 import { JWT_ADAPTER_KIND, type JwtAdapterConfig, jwtAlgorithms } from "./config"
 import { createJwtVerifier } from "./verify"
 
@@ -40,11 +40,12 @@ function escapeRegExp(value: string): string {
  * The stateless `jwt` bearer adapter: it resolves the caller by verifying an inbound JWT against
  * the provider JWKS (algorithms pinned, `alg: none` rejected), and implements only `authenticate` —
  * a direct-token backend needs no interactive login. It custodies nothing, so it stays on the
- * neutral `.` entry. An invalid, expired, or forged token resolves to `null` (unauthenticated); an
- * infrastructure fault (a JWKS outage) propagates as a typed `auth/adapter` error rather than being
- * masked as a 401 — matching the API-key adapter's behavior.
+ * neutral `.` entry. `audience` must be the API's own identifier, never an OIDC client id, or an ID
+ * token would pass as an API credential. An invalid, expired, or forged token resolves to `null`
+ * (unauthenticated); an infrastructure fault (a JWKS outage) propagates as a typed `auth/adapter`
+ * error rather than being masked as a 401 — matching the API-key adapter's behavior.
  */
-export function jwtAdapter(config: JwtAdapterConfig, _deps: AuthAdapterDeps): AuthAdapter {
+export function jwtAdapter(config: JwtAdapterConfig, _deps: AuthAdapterDeps): BearerAuthAdapter {
   const headerName = config.headerName ?? DEFAULT_HEADER
   const scheme = config.scheme ?? DEFAULT_SCHEME
   const subjectClaim = config.subjectClaim ?? DEFAULT_SUBJECT_CLAIM

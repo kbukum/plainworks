@@ -1,5 +1,5 @@
 import type { AuthHeaders, Identity } from "@plainworks/std/seam"
-import type { AuthAdapter, AuthAdapterDeps, AuthenticateRequest } from "../seam"
+import type { AuthAdapterDeps, AuthenticateRequest, BearerAuthAdapter } from "../seam"
 import { APIKEY_ADAPTER_KIND, type ApiKeyAdapterConfig } from "./config"
 
 const DEFAULT_HEADER = "X-API-Key"
@@ -28,7 +28,10 @@ function keyFrom(headers: AuthHeaders | undefined, headerName: string): string |
  * propagates, never swallowed into a silent deny. It custodies nothing, so it stays on the neutral
  * `.` entry.
  */
-export function apiKeyAdapter(config: ApiKeyAdapterConfig, _deps: AuthAdapterDeps): AuthAdapter {
+export function apiKeyAdapter(
+  config: ApiKeyAdapterConfig,
+  _deps: AuthAdapterDeps,
+): BearerAuthAdapter {
   const headerName = config.headerName ?? DEFAULT_HEADER
   const verify = config.verify
   return {

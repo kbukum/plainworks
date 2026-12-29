@@ -1,6 +1,5 @@
 import { base64urlEncode } from "@plainworks/std/encoding"
 import { raceAbort, withTimeout } from "@plainworks/std/resilience"
-import type { AuthHeaders } from "@plainworks/std/seam"
 import type { Clock } from "@plainworks/std/time"
 import {
   PayloadTooLargeError,
@@ -21,7 +20,6 @@ import type { SessionSigner } from "../../signer/seam"
 import { createJwtVerifier, type JwtVerifier, type VerifiedClaims } from "../jwt/verify"
 import type {
   AuthAdapterDeps,
-  AuthenticateRequest,
   AuthSession,
   BeginLoginRequest,
   CompleteLoginRequest,
@@ -64,19 +62,6 @@ type OAuthCustomFetch = (
 interface DiscoveredProvider {
   readonly as: oauth.AuthorizationServer
   readonly verifier: JwtVerifier
-}
-
-function bearerFrom(headers: AuthHeaders | undefined): string | undefined {
-  if (headers === undefined) {
-    return undefined
-  }
-  for (const [name, value] of Object.entries(headers)) {
-    if (name.toLowerCase() === "authorization") {
-      const match = /^Bearer (.+)$/.exec(value)
-      return match?.[1]
-    }
-  }
-  return undefined
 }
 
 function identityFrom(claims: VerifiedClaims): AuthSession["identity"] {
@@ -403,25 +388,6 @@ export function oidcAdapter(
           })
         }
         throw cause
-      }
-    },
-
-    async authenticate(request: AuthenticateRequest): Promise<AuthSession["identity"] | null> {
-      const bearer = bearerFrom(request.headers)
-      if (bearer === undefined) {
-        return null
-      }
-      const { verifier } = await ready(request.signal)
-      try {
-        const claims = await verifier.verifyAccessToken(bearer, request.signal)
-        return identityFrom(claims)
-      } catch (error) {
-        // A bad credential is unauthenticated; an infrastructure fault (JWKS outage) is a typed
-        // error the caller surfaces, never a silent deny.
-        if (error instanceof AuthError && error.kind === "auth/token-invalid") {
-          return null
-        }
-        throw error
       }
     },
 

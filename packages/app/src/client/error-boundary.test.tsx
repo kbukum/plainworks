@@ -59,6 +59,30 @@ describe("AppErrorBoundary", () => {
     expect(screen.getByText("recovered")).toBeDefined()
   })
 
+  it("reports once and keeps the error when a key change is what broke the screen", () => {
+    const onError = vi.fn()
+    const onReset = vi.fn()
+    const { rerender } = render(
+      <AppErrorBoundary fallback={Fallback} onError={onError} onReset={onReset} resetKeys={["/ok"]}>
+        <Flaky boom={false} />
+      </AppErrorBoundary>,
+    )
+    // Navigate to a screen that throws: the same render changes the key and raises the error.
+    rerender(
+      <AppErrorBoundary
+        fallback={Fallback}
+        onError={onError}
+        onReset={onReset}
+        resetKeys={["/broken"]}
+      >
+        <Flaky boom={true} />
+      </AppErrorBoundary>,
+    )
+    expect(screen.getByText("caught: kaboom")).toBeDefined()
+    expect(onError).toHaveBeenCalledOnce()
+    expect(onReset).not.toHaveBeenCalled()
+  })
+
   it("auto-resets when resetKeys change (e.g. on navigation)", () => {
     const { rerender } = render(
       <AppErrorBoundary fallback={Fallback} resetKeys={["/broken"]}>

@@ -1,5 +1,6 @@
 import { createJsonCodec, decodeResponseFailure, HttpError } from "@plainworks/http"
 import { createStore, type Store } from "@plainworks/state"
+import { isStructurallyEqual } from "@plainworks/std"
 import { FailureDecodeError, type ProblemDecoder, RemoteFailure } from "@plainworks/std/failure"
 import type { RandomSource } from "@plainworks/std/random"
 import {
@@ -251,10 +252,13 @@ export function createAuthStore(config: AuthStoreConfig = {}): AuthStore {
         clear(cause)
       },
     )
+    // Keep the identity object while it is unchanged, so a status check never looks like a new
+    // user to subscribers that compare by reference.
+    const previous = store.getState().identity
     store.setState(
       {
         status: "authenticated",
-        identity: value.identity,
+        identity: isStructurallyEqual(previous, value.identity) ? previous : value.identity,
         expiresAt: value.expiresAt,
       },
       true,

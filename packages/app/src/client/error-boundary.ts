@@ -62,8 +62,16 @@ export class AppErrorBoundary extends Component<AppErrorBoundaryProps, AppErrorB
     this.props.onError?.(error, info)
   }
 
-  override componentDidUpdate(previous: AppErrorBoundaryProps): void {
-    if (this.state.error !== null && keysChanged(previous.resetKeys, this.props.resetKeys)) {
+  override componentDidUpdate(
+    previous: AppErrorBoundaryProps,
+    previousState: AppErrorBoundaryState,
+  ): void {
+    // A key change that arrives with the error did not fix it, so only a standing error resets.
+    if (
+      this.state.error !== null &&
+      previousState.error !== null &&
+      keysChanged(previous.resetKeys, this.props.resetKeys)
+    ) {
       this.reset()
     }
   }

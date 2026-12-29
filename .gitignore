@@ -23,6 +23,10 @@ internal/*/src/**/*.d.ts
 coverage/
 *.lcov
 
+# Mutation testing output
+reports/
+.stryker-tmp/
+
 # Playwright browser-gate artifacts: reports and results are regenerated per run. No screenshot
 # baseline is ever committed.
 test-results/
